@@ -10,10 +10,6 @@ router
   .post(validate(leagueValidation.upsertLeague), leagueController.upsertLeague);
 
 router
-  .route('/create')
-  .post(validate(leagueValidation.createLeague), sandboxController.createLeagueWithSeed);
-
-router
   .route('/sandbox/update')
   .post(sandboxController.updateSandboxFromEvent);
 
@@ -28,20 +24,6 @@ router
 router
   .route('/:slug/server-spec')
   .get(validate(leagueValidation.getLeagueBySlug), leagueController.getServerSpec);
-
-router
-  .route('/:slug/publish')
-  .post(validate(leagueValidation.publishLeague), leagueController.publishLeague);
-
-router
-  .route('/:slug/editors')
-  .post(validate(leagueValidation.leagueMember), leagueController.addEditor)
-  .delete(validate(leagueValidation.leagueMember), leagueController.removeEditor);
-
-router
-  .route('/:slug/members')
-  .post(validate(leagueValidation.leagueMember), leagueController.addMember)
-  .delete(validate(leagueValidation.leagueMember), leagueController.removeMember);
 
 router
   .route('/:slug/sandbox')
@@ -107,54 +89,6 @@ export default router;
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/League'
- */
-
-/**
- * @swagger
- * /leagues/create:
- *   post:
- *     summary: Create a league with world seed
- *     description: Creates a new league and seeds its world from builders2 dungeon snapshot.
- *     operationId: leaguesCreate
- *     tags: [Leagues]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - slug
- *               - displayName
- *               - owner
- *             properties:
- *               slug:
- *                 type: string
- *                 pattern: '^[a-z0-9-]+$'
- *               displayName:
- *                 type: string
- *               owner:
- *                 type: string
- *               builders:
- *                 type: object
- *                 properties:
- *                   players:
- *                     type: array
- *                     items:
- *                       type: string
- *                   idleTimeoutMinutes:
- *                     type: integer
- *                     minimum: 5
- *                     maximum: 120
- *     responses:
- *       "201":
- *         description: Created
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/League'
- *       "409":
- *         description: League already exists
  */
 
 /**
@@ -238,144 +172,6 @@ export default router;
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/LeagueServer'
- *       "404":
- *         description: League not found
- */
-
-/**
- * @swagger
- * /leagues/{slug}/publish:
- *   post:
- *     summary: Publish a league so it becomes a playable mode
- *     description: >
- *       Transitions a draft league to active, filling in playable defaults
- *       (display id, standard items, a shard→queue trade, deck) and pointing its
- *       dungeon type at the league's own latest restic snapshot.
- *     operationId: leaguePublish
- *     tags: [Leagues]
- *     parameters:
- *       - in: path
- *         name: slug
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       "200":
- *         description: OK
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/League'
- *       "404":
- *         description: League not found
- */
-
-/**
- * @swagger
- * /leagues/{slug}/editors:
- *   post:
- *     summary: Add an editor (builder) to a league
- *     operationId: leagueAddEditor
- *     tags: [Leagues]
- *     parameters:
- *       - in: path
- *         name: slug
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/LeagueMemberRequest'
- *     responses:
- *       "200":
- *         description: OK
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/League'
- *       "404":
- *         description: League not found
- *   delete:
- *     summary: Remove an editor (builder) from a league
- *     operationId: leagueRemoveEditor
- *     tags: [Leagues]
- *     parameters:
- *       - in: path
- *         name: slug
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/LeagueMemberRequest'
- *     responses:
- *       "200":
- *         description: OK
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/League'
- *       "404":
- *         description: League not found
- */
-
-/**
- * @swagger
- * /leagues/{slug}/members:
- *   post:
- *     summary: Add a member to a league
- *     operationId: leagueAddMember
- *     tags: [Leagues]
- *     parameters:
- *       - in: path
- *         name: slug
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/LeagueMemberRequest'
- *     responses:
- *       "200":
- *         description: OK
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/League'
- *       "404":
- *         description: League not found
- *   delete:
- *     summary: Remove a member from a league
- *     operationId: leagueRemoveMember
- *     tags: [Leagues]
- *     parameters:
- *       - in: path
- *         name: slug
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/LeagueMemberRequest'
- *     responses:
- *       "200":
- *         description: OK
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/League'
  *       "404":
  *         description: League not found
  */

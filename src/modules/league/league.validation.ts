@@ -30,23 +30,6 @@ export const upsertLeague = {
   }),
 };
 
-export const createLeague = {
-  body: Joi.object().keys({
-    slug: Joi.string().required().pattern(/^[a-z0-9-]+$/),
-    displayName: Joi.string().required(),
-    owner: Joi.string().required(),
-    builders: Joi.object().keys({
-      players: Joi.array().items(Joi.string()),
-      idleTimeoutMinutes: Joi.number().integer().min(5).max(120),
-      preventSandboxing: Joi.boolean(),
-      forkSource: Joi.object().keys({
-        repo: Joi.string().required(),
-        snapshotId: Joi.string(),
-      }),
-    }),
-  }),
-};
-
 export const publishLeague = {
   params: Joi.object().keys({
     slug: Joi.string().required(),
