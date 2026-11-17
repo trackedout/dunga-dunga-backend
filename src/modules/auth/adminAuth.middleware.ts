@@ -5,7 +5,6 @@ import catchAsync from '../utils/catchAsync';
 import logger from '../logger/logger';
 import { resolveByEmail } from '../identity/identity.service';
 import { ResolvedIdentity } from '../identity/identity.interfaces';
-import { getLeagueBySlug, isLeagueEditor } from '../league/league.service';
 
 // Augment Express Request with the resolved identity. Populated by
 // requireIdentity; downstream handlers/middleware read req.identity.
@@ -46,35 +45,7 @@ export const requireIdentity = catchAsync(async (req: Request, _res: Response, n
   next();
 });
 
-// Gate 2 (per-league authorization): require the resolved identity to be an
-// editor of the league named by the :slug route param, or a network admin.
-// Owners edit their own leagues; admins edit any. Must run after requireIdentity.
-export const requireLeagueEditor = catchAsync(async (req: Request, _res: Response, next: NextFunction) => {
-  const { identity } = req;
-  if (!identity) {
-    throw new ApiError(httpStatus.UNAUTHORIZED, 'Not authenticated');
-  }
-
-  if (identity.admin) {
-    next();
-    return;
-  }
-
-  const slug = req.params['slug'] as string;
-  const league = await getLeagueBySlug(slug);
-  if (!league) {
-    throw new ApiError(httpStatus.NOT_FOUND, 'League not found');
-  }
-
-  if (!isLeagueEditor(league, identity.playerName)) {
-    throw new ApiError(httpStatus.FORBIDDEN, 'Not an editor of this league');
-  }
-
-  next();
-});
-
-// Require network admin (for create/global operations not tied to an existing
-// league the caller already owns).
+// Require network admin.
 export const requireAdmin = catchAsync(async (req: Request, _res: Response, next: NextFunction) => {
   const { identity } = req;
   if (!identity) {

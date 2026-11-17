@@ -29,18 +29,3 @@ export const upsertLeague = {
     state: Joi.string().valid('draft', 'active', 'completed', 'archived'),
   }),
 };
-
-export const publishLeague = {
-  params: Joi.object().keys({
-    slug: Joi.string().required(),
-  }),
-};
-
-export const leagueMember = {
-  params: Joi.object().keys({
-    slug: Joi.string().required(),
-  }),
-  body: Joi.object().keys({
-    player: Joi.string().required(),
-  }),
-};

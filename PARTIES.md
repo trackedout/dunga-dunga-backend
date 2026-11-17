@@ -17,8 +17,7 @@ Parties can be created only for an `active` league whose `maxPlayers` is above 1
 Today that is `do2-s2-practice` and `metro-mayhem` (1 to 10 players);
 `metro-mayhem` is still `draft`, so it offers parties once it goes active.
 
-Change the limits by editing the league doc. The `defaults/` files only seed
-a fresh database.
+Change the limits in the `leagues` content repo and sync it with the `slug` CLI.
 
 ## `parties` collection
 

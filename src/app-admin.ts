@@ -10,7 +10,7 @@ import { morgan } from './modules/logger';
 import { ApiError, errorConverter, errorHandler } from './modules/errors';
 import { validate } from './modules/validate';
 import { leagueController, leagueValidation } from './modules/league';
-import { requireIdentity, requireLeagueEditor, requireAdmin } from './modules/auth/adminAuth.middleware';
+import { requireIdentity, requireAdmin } from './modules/auth/adminAuth.middleware';
 
 const ALLOWED_ORIGINS = config.publicCorsOrigins ?? [];
 
@@ -76,25 +76,13 @@ app.get('/leagues/me', (req, res) => {
   res.send(req.identity);
 });
 
-// Read: any linked identity may list/view leagues (the UI filters to the ones
-// the caller can edit; viewing is not sensitive).
+// Read: any linked identity may list/view leagues (viewing is not sensitive).
 app.get('/leagues', leagueController.getActiveLeagues);
 app.get('/leagues/:slug', validate(leagueValidation.getLeagueBySlug), leagueController.getLeagueBySlug);
 
-// Create a brand-new league: network admin only (a new slug has no owner yet
-// to authorize against).
+// Create or update a league from the content-as-code repo (synced by the slug
+// CLI): network admin only.
 app.post('/leagues', requireAdmin, validate(leagueValidation.upsertLeague), leagueController.upsertLeague);
-
-// Mutate an existing league: must be an editor (owner/builder) of that league,
-// or a network admin.
-app.post('/leagues/:slug', requireLeagueEditor, validate(leagueValidation.upsertLeague), leagueController.upsertLeague);
-app.post('/leagues/:slug/publish', requireLeagueEditor, validate(leagueValidation.publishLeague), leagueController.publishLeague);
-
-app.post('/leagues/:slug/editors', requireLeagueEditor, validate(leagueValidation.leagueMember), leagueController.addEditor);
-app.delete('/leagues/:slug/editors', requireLeagueEditor, validate(leagueValidation.leagueMember), leagueController.removeEditor);
-
-app.post('/leagues/:slug/members', requireLeagueEditor, validate(leagueValidation.leagueMember), leagueController.addMember);
-app.delete('/leagues/:slug/members', requireLeagueEditor, validate(leagueValidation.leagueMember), leagueController.removeMember);
 
 app.use((_req, _res, next) => {
   next(new ApiError(httpStatus.NOT_FOUND, 'Not found'));

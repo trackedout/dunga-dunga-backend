@@ -25,7 +25,7 @@ export interface IIdentityMapping {
   // email is unavailable. Optional because manual rows may only know the email.
   subject?: string;
   // The Minecraft player name this identity acts as. Matched against
-  // league.owner and league.builders.players by isLeagueEditor.
+  // league.owner and league.builders.players.
   playerName: string;
   // Grants network-wide league management regardless of per-league ownership.
   admin: boolean;
