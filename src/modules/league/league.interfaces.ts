@@ -60,7 +60,10 @@ export interface ILeagueDeck {
   defaultCards: string[];
 }
 
-// --- Server (authoritative per-league runtime config) ---
+// --- Server (DEPRECATED: moved to the World, see world.interfaces.ts) ---
+//
+// Kept readable until the cluster is migrated to worlds. New code reads the world.
+// Authoritative per-league runtime config:
 //
 // The league doc is the single source of truth for how a league's servers
 // (dungeons that play this league's world, and the build sandbox) are
@@ -189,7 +192,7 @@ export interface IEventHandler {
   actions: IEventAction[];
 }
 
-// --- Builders (sandbox build servers) ---
+// --- Builders (DEPRECATED: moved to the World, see world.interfaces.ts) ---
 
 export interface ILeagueBuilders {
   players: string[];
@@ -237,7 +240,12 @@ export interface ILeague {
 
   display: ILeagueDisplay;
 
+  // The slug of the world this league plays (see world.interfaces.ts). Several
+  // leagues can play one world. Optional only until the cluster is migrated
+  world?: string;
+
   members: string[];
+  // DEPRECATED: moved to the world. Read only when the league has no world
   builders?: ILeagueBuilders;
   joinPolicy: JoinPolicy;
 
@@ -247,7 +255,8 @@ export interface ILeague {
 
   deck: ILeagueDeck;
 
-  server: ILeagueServer;
+  // DEPRECATED: moved to the world. Read only when the league has no world
+  server?: ILeagueServer;
 
   party?: ILeagueParty;
 

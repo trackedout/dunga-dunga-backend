@@ -35,13 +35,21 @@ export const launchSandbox = catchAsync(async (req: Request, res: Response) => {
     return;
   }
 
+  const buildServer = await leagueService.getPersistentBuildServer(league);
+  if (!buildServer) {
+    res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'World not found' });
+    return;
+  }
+
   // A league whose build world is owned by a persistent build server
   // (builders / builders2) must not get an on-demand sandbox — two writers
-  // would diverge from the persistent server's restic snapshot.
-  if (league.builders?.preventSandboxing) {
+  // would diverge from the persistent server's restic snapshot. The body names
+  // the server so the client can transfer the player there
+  if (buildServer.owned) {
     res.status(httpStatus.CONFLICT).send({
       code: 409,
       message: `League '${slug}' is built on a persistent build server; on-demand sandboxes are disabled`,
+      buildServer: buildServer.buildServer,
     });
     return;
   }
@@ -89,8 +97,11 @@ export const getBuilderAllowlist = catchAsync(async (req: Request, res: Response
     return;
   }
 
-  const playerNames = [league.owner, ...(league.builders?.players || [])];
-  const uniqueNames = [...new Set(playerNames)];
+  const uniqueNames = await leagueService.getBuilderNames(league);
+  if (!uniqueNames) {
+    res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'World not found' });
+    return;
+  }
 
   const whitelist = uniqueNames.map((name) => ({ name }));
   res.send(whitelist);

@@ -6,6 +6,7 @@ export const getLeagueBySlug = {
   }),
 };
 
+// DEPRECATED: moved to the world. Still accepted until the cluster is migrated
 const builders = Joi.object().keys({
   players: Joi.array().items(Joi.string()),
   idleTimeoutMinutes: Joi.number().integer().min(5).max(120),
@@ -31,13 +32,17 @@ export const upsertLeague = {
     display: Joi.object().required(),
     members: Joi.array().items(Joi.string()),
     joinPolicy: Joi.string().valid('auto', 'open', 'invite-only', 'approval'),
+    // The slug of the world the league plays. Required once the cluster is migrated
+    world: Joi.string(),
     // legacy field still stored on older league docs and echoed back by GET; replaced by server.dungeonType
     dungeon: Joi.any().strip(),
+    // DEPRECATED: moved to the world. Still accepted until the cluster is migrated
     builders,
     items: Joi.object().required(),
     trades: Joi.array(),
     deck: Joi.object().required(),
-    server: Joi.object().required(),
+    // DEPRECATED: moved to the world. Still accepted until the cluster is migrated
+    server: Joi.object(),
     party: Joi.object().keys({
       minPlayers: Joi.number().integer().min(1).required(),
       maxPlayers: Joi.number().integer().min(Joi.ref('minPlayers')).required(),
@@ -47,5 +52,7 @@ export const upsertLeague = {
     scoring: Joi.object().allow(null),
     eventHandlers: Joi.array(),
     state: Joi.string().valid('draft', 'active', 'completed', 'archived'),
-  }),
+  })
+    // a league plays a world, or still carries its own server block
+    .or('world', 'server'),
 };

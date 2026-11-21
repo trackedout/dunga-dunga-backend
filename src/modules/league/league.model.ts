@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import toJSON from '../toJSON/toJSON';
 import { ILeagueDoc, ILeagueModel } from './league.interfaces';
+import { assetSchema, minecraftSchema, resourcePackSchema } from '../world/world.schemas';
 
 const leagueItemSchema = new mongoose.Schema(
   {
@@ -54,36 +55,8 @@ const deckSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const minecraftSchema = new mongoose.Schema(
-  {
-    version: { type: String, default: '' },
-    protocol: { type: Number, default: 0 },
-  },
-  { _id: false }
-);
-
-const assetSchema = new mongoose.Schema(
-  {
-    repo: { type: String, required: true },
-    asset: { type: String, required: true },
-    version: { type: String, default: 'latest' },
-    enabled: { type: Boolean, default: true },
-    authenticated: { type: Boolean, default: true },
-  },
-  { _id: false }
-);
-
-const resourcePackSchema = new mongoose.Schema(
-  {
-    url: { type: String, default: '' },
-    sha1: { type: String, default: '' },
-    modernUrl: { type: String, default: '' },
-    modernSha1: { type: String, default: '' },
-  },
-  { _id: false }
-);
-
-// Authoritative per-league server config. Replaces the former `dungeon` block
+// DEPRECATED: moved to the World model (world.model.ts). Kept readable until the
+// cluster is migrated to worlds. Authoritative per-league server config. Replaces the former `dungeon` block
 // (dungeon.type -> server.dungeonType) and absorbs the runtime knobs that were
 // previously loose per-dungeon-type Config docs. Projected into flat Config
 // docs on save (see league.service projectServerConfigs).
@@ -174,6 +147,7 @@ const eventHandlerSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// DEPRECATED: see the world
 const buildersSchema = new mongoose.Schema(
   {
     players: { type: [String], default: [] },
@@ -238,6 +212,14 @@ const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
       enum: ['auto', 'open', 'invite-only', 'approval'],
       default: 'auto',
     },
+    // The slug of the world this league plays. Several leagues can play one world
+    world: {
+      type: String,
+      trim: true,
+      index: true,
+    },
+    // DEPRECATED: moved to the world (builders, idleTimeoutMinutes, buildServer, forkFrom).
+    // Kept readable until the cluster is migrated
     builders: {
       type: buildersSchema,
       default: undefined,
@@ -255,9 +237,10 @@ const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
       type: deckSchema,
       required: true,
     },
+    // DEPRECATED: use the world (see `world`). Optional until the cluster is migrated
     server: {
       type: serverSchema,
-      required: true,
+      default: undefined,
     },
     party: {
       type: partySchema,

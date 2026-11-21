@@ -154,9 +154,11 @@ export default router;
  *   get:
  *     summary: Get the authoritative server provisioning spec for a league
  *     description: >
- *       Returns the league's `server` block (worldSource, minecraft version,
- *       datapacks[], mods[], resourcePack, dungeonType, claimFilters). Container
- *       entrypoints fetch this by slug to drive world seeding and asset downloads.
+ *       Returns the spec of the league's world (worldSource, worldZip, minecraft
+ *       version, datapacks[], mods[], resourcePack, claimFilters), with dungeonType
+ *       set to the world slug. A league without a world returns its deprecated
+ *       `server` block. Container entrypoints fetch this by slug to drive world
+ *       seeding and asset downloads.
  *     operationId: leagueServerSpec
  *     tags: [Leagues]
  *     parameters:
@@ -173,7 +175,7 @@ export default router;
  *             schema:
  *               $ref: '#/components/schemas/LeagueServer'
  *       "404":
- *         description: League not found
+ *         description: League or world not found
  */
 
 /**
@@ -223,7 +225,23 @@ export default router;
  *             schema:
  *               $ref: '#/components/schemas/LeagueSandboxInstance'
  *       "404":
- *         description: League not found
+ *         description: League or world not found
+ *       "409":
+ *         description: >
+ *           The world is built on a persistent build server. The body names it in
+ *           `buildServer` so the client can transfer the player there
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 code:
+ *                   type: integer
+ *                 message:
+ *                   type: string
+ *                 buildServer:
+ *                   type: string
+ *                   enum: [builders, builders2]
  */
 
 /**
@@ -256,7 +274,7 @@ export default router;
  * /leagues/{slug}/builder-allowlist:
  *   get:
  *     summary: Get builder allowlist for a league
- *     description: Returns the whitelist of players allowed to join the league's build server.
+ *     description: Returns the whitelist of players allowed to join the league's build server: the league owner, then the builders of its world.
  *     operationId: leagueBuilderAllowlist
  *     tags: [Leagues]
  *     parameters:
@@ -278,5 +296,5 @@ export default router;
  *                   name:
  *                     type: string
  *       "404":
- *         description: League not found
+ *         description: League or world not found
  */

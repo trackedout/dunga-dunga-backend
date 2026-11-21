@@ -2,6 +2,9 @@ import League from './league.model';
 import LeaguePhaseState from './league-phase.model';
 import { ILeague, ILeagueDoc } from './league.interfaces';
 import { PhaseState } from './league-phase.interfaces';
+import { BuildServer, IServerSpec } from '../world/world.interfaces';
+import * as worldService from '../world/world.service';
+import { ILeagueServer } from './league.interfaces';
 import logger from '../logger/logger';
 
 export const upsertLeague = async (league: ILeague): Promise<ILeagueDoc> => {
@@ -81,4 +84,36 @@ export const seedDefaultPhases = async (): Promise<void> => {
   const phases = defaultCompetitivePhaseStates.map((p) => ({ ...p, leagueSlug }));
   await LeaguePhaseState.insertMany(phases);
   logger.info(`Seeded ${phases.length} phase states for '${leagueSlug}'`);
+};
+
+// The functions below read through the league's world. A league that has no
+// world yet (the cluster is not migrated) falls back to its own deprecated
+// `server` and `builders` fields. They return null when the league names a
+// world that does not exist
+
+export const getServerSpec = async (league: ILeagueDoc): Promise<IServerSpec | ILeagueServer | null> => {
+  if (!league.world) return league.server ?? null;
+  const world = await worldService.getWorldBySlug(league.world);
+  return world ? worldService.toServerSpec(world) : null;
+};
+
+// The league owner, then the world's builders
+export const getBuilderNames = async (league: ILeagueDoc): Promise<string[] | null> => {
+  if (!league.world) return [...new Set([league.owner, ...(league.builders?.players ?? [])])];
+  const world = await worldService.getWorldBySlug(league.world);
+  return world ? [...new Set([league.owner, ...(world.builders ?? [])])] : null;
+};
+
+export interface PersistentBuildServer {
+  // True when a persistent build server owns the world, so no on-demand sandbox may launch
+  owned: boolean;
+  // Known for leagues with a world only. Legacy leagues do not record which server it is
+  buildServer?: BuildServer | undefined;
+}
+
+export const getPersistentBuildServer = async (league: ILeagueDoc): Promise<PersistentBuildServer | null> => {
+  if (!league.world) return { owned: Boolean(league.builders?.preventSandboxing) };
+  const world = await worldService.getWorldBySlug(league.world);
+  if (!world) return null;
+  return { owned: Boolean(world.buildServer), buildServer: world.buildServer };
 };

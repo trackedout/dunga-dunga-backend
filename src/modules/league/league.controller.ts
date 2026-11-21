@@ -24,16 +24,22 @@ export const getLeagueBySlug = catchAsync(async (req: Request, res: Response) =>
 // GET /leagues/:slug/server-spec — the authoritative runtime provisioning spec
 // for a league's servers (dungeon/sandbox). Container entrypoints fetch this by
 // slug and drive world source, MC version, datapacks, mods, and resource pack
-// directly from it. This is the single source of truth: there is no flat-config
-// projection. Returns just the `server` block so the entrypoint contract stays
-// minimal and doesn't depend on unrelated league internals (items/trades/deck).
+// directly from it. The spec is the league's world (dungeonType is the world
+// slug); a league without a world returns its deprecated `server` block. Returns
+// just the spec so the entrypoint contract stays minimal and doesn't depend on
+// unrelated league internals (items/trades/deck).
 export const getServerSpec = catchAsync(async (req: Request, res: Response) => {
   const league = await leagueService.getLeagueBySlug(req.params['slug'] as string);
   if (!league) {
     res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'League not found' });
     return;
   }
-  res.send(league.server);
+  const spec = await leagueService.getServerSpec(league);
+  if (!spec) {
+    res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'World not found' });
+    return;
+  }
+  res.send(spec);
 });
 
 export const upsertLeague = catchAsync(async (req: Request, res: Response) => {

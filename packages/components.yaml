@@ -262,6 +262,11 @@ components:
 
     LeagueServer:
       type: object
+      description: >
+        The server provisioning spec container entrypoints read. Returned by the
+        league and world server-spec endpoints, where dungeonType is the world slug and
+        worldSource and worldZip come from the world storage. On a League this block
+        is deprecated, the world holds it
       properties:
         dungeonType:
           type: string
@@ -274,11 +279,15 @@ components:
         worldSource:
           type: string
           enum: [restic, s3-zip]
+        worldZip:
+          type: string
         minecraft:
           type: object
           properties:
             version:
               type: string
+            protocol:
+              type: integer
         datapacks:
           type: array
           items:
@@ -298,6 +307,98 @@ components:
               type: string
             modernSha1:
               type: string
+
+    WorldStorage:
+      type: object
+      required: [source]
+      properties:
+        source:
+          type: string
+          enum: [restic, s3-zip]
+          description: restic restores the world's own snapshot, s3-zip pulls a prebuilt dungeon world zip
+        zip:
+          type: string
+          description: Only for s3-zip. A full s3 URI or a key relative to the backups bucket
+
+    World:
+      type: object
+      description: >
+        The place leagues play in. Several leagues can play one world. Its slug is the
+        dungeon routing key. Server assets are world-only
+      required: [slug, storage]
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        buildServer:
+          type: string
+          enum: [builders, builders2]
+          description: A persistent build server that owns the world. Unset means on-demand sandboxes
+        builders:
+          type: array
+          description: Players allowed to build, besides the owners of the leagues playing the world
+          items:
+            type: string
+        idleTimeoutMinutes:
+          type: integer
+        forkFrom:
+          type: object
+          required: [world]
+          description: The world to bootstrap from on first launch. Unset forks the _base repo
+          properties:
+            world:
+              type: string
+            snapshotId:
+              type: string
+        storage:
+          $ref: '#/components/schemas/WorldStorage'
+        claimFilters:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        minecraft:
+          type: object
+          properties:
+            version:
+              type: string
+            protocol:
+              type: integer
+        datapacks:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueAsset'
+        mods:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueAsset'
+        resourcePack:
+          type: object
+          properties:
+            url:
+              type: string
+            sha1:
+              type: string
+            modernUrl:
+              type: string
+            modernSha1:
+              type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      example:
+        slug: do2-s2
+        buildServer: builders2
+        builders: []
+        idleTimeoutMinutes: 30
+        storage:
+          source: s3-zip
+          zip: snapshots/builders2/dungeon-latest.zip
 
     LeagueParty:
       type: object
@@ -336,8 +437,13 @@ components:
             type: string
         joinPolicy:
           type: string
+        world:
+          type: string
+          description: The slug of the world the league plays
         builders:
           type: object
+          deprecated: true
+          description: Deprecated, moved to the world. Read only when the league has no world
           properties:
             players:
               type: array
@@ -382,7 +488,10 @@ components:
               items:
                 type: string
         server:
-          $ref: '#/components/schemas/LeagueServer'
+          deprecated: true
+          description: Deprecated, moved to the world. Read only when the league has no world
+          allOf:
+            - $ref: '#/components/schemas/LeagueServer'
         party:
           $ref: '#/components/schemas/LeagueParty'
         phases:
