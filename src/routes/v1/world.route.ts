@@ -53,7 +53,14 @@ export default router;
  *
  *   post:
  *     summary: Create or update a world
- *     description: Upsert a world configuration by slug.
+ *     description: >
+ *       Upsert a world configuration by slug. The document replaces the stored one,
+ *       so an optional field that is left out is cleared. Every field a server
+ *       needs is required: storage (with zip for s3-zip), claimFilters, minecraft
+ *       (version and protocol), datapacks, mods and resourcePack. "None" is
+ *       explicit: {} for claimFilters, [] for datapacks and mods, and an object
+ *       with only none set to true for resourcePack. A build server can have only
+ *       one world, a second one is refused with 409.
  *     operationId: worldsPost
  *     tags: [Worlds]
  *     requestBody:
@@ -69,6 +76,10 @@ export default router;
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/World'
+ *       "400":
+ *         description: A required field is missing or partial
+ *       "409":
+ *         description: The build server already builds another world
  */
 
 /**

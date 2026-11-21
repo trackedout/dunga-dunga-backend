@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import toJSON from '../toJSON/toJSON';
 import { IWorldDoc, IWorldModel } from './world.interfaces';
+import { logger } from '../logger';
 import { worldAssetSchema, worldMinecraftSchema, worldResourcePackSchema } from './world.schemas';
 
 const storageSchema = new mongoose.Schema(
@@ -72,6 +73,18 @@ const worldSchema = new mongoose.Schema<IWorldDoc, IWorldModel>(
 );
 
 
+// One world per persistent build server (a second writer would diverge from the
+// server's snapshot). Worlds without a build server are not indexed
+worldSchema.index({ buildServer: 1 }, { unique: true, partialFilterExpression: { buildServer: { $type: 'string' } } });
+
 worldSchema.plugin(toJSON);
 
 const World = mongoose.model<IWorldDoc, IWorldModel>('World', worldSchema);
+
+// Building the unique index fails while two stored worlds still share a build
+// server. The upsert check keeps refusing new conflicts, but say so loudly
+World.on('index', (error?: Error) => {
+  if (error) logger.error(`Could not build the worlds indexes (is a build server shared by two worlds?): ${error.message}`);
+});
+
+export default World;

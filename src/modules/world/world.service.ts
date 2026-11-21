@@ -1,11 +1,32 @@
+import httpStatus from 'http-status';
 import World from './world.model';
+import ApiError from '../errors/ApiError';
 import League from '../league/league.model';
 import { IServerSpec, IWorld, IWorldDoc } from './world.interfaces';
 
+// A persistent build server produces one world's snapshot, so two worlds on one
+// server would have two writers
+const assertBuildServerIsFree = async (world: IWorld): Promise<void> => {
+  if (!world.buildServer) return;
+  const other = await World.findOne({ buildServer: world.buildServer, slug: { $ne: world.slug } }).exec();
+  if (other) {
+    throw new ApiError(
+      httpStatus.CONFLICT,
+      `Build server '${world.buildServer}' already builds world '${other.slug}'; a build server can have only one world`
+    );
+  }
+};
+
+// The posted document replaces the stored one: an optional field that is left out
+// is cleared, not kept from the previous version
+const OPTIONAL_FIELDS = ['buildServer', 'builders', 'idleTimeoutMinutes', 'forkFrom'] as const;
+
 export const upsertWorld = async (world: IWorld): Promise<IWorldDoc> => {
+  await assertBuildServerIsFree(world);
   const existing = await World.findOne({ slug: world.slug }).exec();
   if (existing) {
-    Object.assign(existing, world);
+    OPTIONAL_FIELDS.forEach((field) => existing.set(field, undefined));
+    existing.set(world);
     await existing.save();
     return existing;
   }
@@ -21,7 +42,8 @@ export const getAllWorlds = async (): Promise<IWorldDoc[]> => {
 };
 
 // The spec container entrypoints read: the world's assets with the slug as the
-// dungeon type and the storage under the names the entrypoints expect
+// dungeon type and the storage under the names the entrypoints expect. Values are
+// passed through as stored, never filled in
 export const toServerSpec = (world: IWorldDoc): IServerSpec => {
   const { slug, storage, claimFilters, minecraft, datapacks, mods, resourcePack } = world.toJSON();
   return {
