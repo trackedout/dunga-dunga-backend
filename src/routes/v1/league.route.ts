@@ -274,7 +274,7 @@ export default router;
  * /leagues/{slug}/builder-allowlist:
  *   get:
  *     summary: Get builder allowlist for a league
- *     description: Returns the whitelist of players allowed to join the league's build server: the league owner, then the builders of its world.
+ *     description: Returns the whitelist of players allowed to join the league's build server, which is the league owner, then the builders of its world
  *     operationId: leagueBuilderAllowlist
  *     tags: [Leagues]
  *     parameters:
