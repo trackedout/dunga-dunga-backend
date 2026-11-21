@@ -56,10 +56,9 @@ const deckSchema = new mongoose.Schema(
 );
 
 // DEPRECATED: moved to the World model (world.model.ts). Kept readable until the
-// cluster is migrated to worlds. Authoritative per-league server config. Replaces the former `dungeon` block
-// (dungeon.type -> server.dungeonType) and absorbs the runtime knobs that were
-// previously loose per-dungeon-type Config docs. Projected into flat Config
-// docs on save (see league.service projectServerConfigs).
+// cluster is migrated to worlds. Per-league server config. Replaced the former
+// `dungeon` block (dungeon.type -> server.dungeonType). Container entrypoints
+// read it through GET /leagues/:slug/server-spec
 const serverSchema = new mongoose.Schema(
   {
     dungeonType: { type: String, required: true, default: 'default' },

@@ -104,6 +104,10 @@ export const getBuilderNames = async (league: ILeagueDoc): Promise<string[] | nu
   return world ? [...new Set([league.owner, ...(world.builders ?? [])])] : null;
 };
 
+// The dungeon routing key of the league: the slug of the world it plays. A
+// league without a world falls back to its deprecated server.dungeonType
+export const getDungeonType = (league: ILeagueDoc): string | undefined => league.world ?? league.server?.dungeonType;
+
 export interface PersistentBuildServer {
   // True when a persistent build server owns the world, so no on-demand sandbox may launch
   owned: boolean;

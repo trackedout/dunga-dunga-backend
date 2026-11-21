@@ -17,7 +17,7 @@ import { ClaimFilters, ClaimStates, ClaimTypes, DungeonTypes } from '../claim/cl
 import { v4 as uuidv4 } from 'uuid';
 import { ClaimRelatedEvent, EventWithServer, notifyDiscord, notifyLobby, withClaimMetadata } from './discord';
 import { Score } from '../score';
-import { getLeagueBySlug, getActiveLeagues } from '../league/league.service';
+import { getLeagueBySlug, getActiveLeagues, getDungeonType, getServerSpec } from '../league/league.service';
 import { isBuilders, isDungeon, isSandbox } from '../server';
 import { ISingleScoreboardItem, ILeagueDoc } from '../league/league.interfaces';
 import { getEventMetadata, getMapValue } from '../utils';
@@ -731,13 +731,14 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
 
   // The player's Minecraft client must match the league's server version. Citadel
   // forwards the client's network protocol (injected by the proxy) as
-  // `mc-protocol`; the league pins its expected protocol in server.minecraft.
+  // `mc-protocol`; the league's world pins its expected protocol in minecraft.
   // A league without an expected protocol opts out of the check.
-  const expectedProtocol = requestedLeague.server?.minecraft?.protocol;
+  const serverSpec = await getServerSpec(requestedLeague);
+  const expectedProtocol = serverSpec?.minecraft?.protocol;
   if (expectedProtocol) {
     const clientProtocolRaw = metadata.get('mc-protocol');
     const clientProtocol = clientProtocolRaw ? Number(clientProtocolRaw) : NaN;
-    const leagueVersion = requestedLeague.server?.minecraft?.version || 'the required version';
+    const leagueVersion = serverSpec?.minecraft?.version || 'the required version';
 
     if (!Number.isFinite(clientProtocol)) {
       throw new ApiError(
@@ -755,14 +756,15 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
   }
 
   // The backend is authoritative for the dungeon-type routing key: derive it from
-  // the resolved league's server block, NOT from client-sent metadata. Citadel
-  // only sends `slug`. Fail loudly if it can't be resolved rather than routing
-  // the claim to the wrong dungeon pool.
-  const dungeonType = requestedLeague.server?.dungeonType;
+  // the resolved league's world (its slug), NOT from client-sent metadata.
+  // Citadel only sends `slug`. Leagues not yet migrated to a world fall back to
+  // their deprecated server.dungeonType. Fail loudly if it can't be resolved
+  // rather than routing the claim to the wrong dungeon pool.
+  const dungeonType = getDungeonType(requestedLeague);
   if (!dungeonType) {
     throw new ApiError(
       httpStatus.PRECONDITION_FAILED,
-      `Cannot resolve dungeon-type for league '${slug}': the league is missing a server.dungeonType, cannot queue`
+      `Cannot resolve dungeon-type for league '${slug}': the league is missing a world, cannot queue`
     );
   }
 
@@ -780,7 +782,7 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
       slug,
       ...(party ? partyClaimMetadata(party) : {}),
 
-      // Claim Filters — dungeon-type is derived from the league (above), not the
+      // Claim Filters — dungeon-type is derived from the league's world (above), not the
       // client. It is the routing key matched against dungeon instances' claimFilters.
       [ClaimFilters.DUNGEON_TYPE]: dungeonType,
     },

@@ -19,7 +19,7 @@ import { cardService } from './modules/card';
 import { eventService } from './modules/event';
 import { Score } from './modules/score';
 import Config from './modules/config/config.model';
-import { getLeagueByRunType, getLeagueBySlug } from './modules/league/league.service';
+import { getLeagueByRunType, getLeagueBySlug, getServerSpec } from './modules/league/league.service';
 import { ISingleScoreboardItem } from './modules/league/league.interfaces';
 import { checkPhaseTransitions } from './modules/league/league.phase-automation';
 import { partyPlayersOf, releasePartyMembersFromClaim } from './modules/party/party.service';
@@ -936,8 +936,8 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
 
   logger.info(`Set dungeon-type config for ${dungeonName} to ${dungeonType}`);
 
-  // The league slug is the authoritative key for the server spec (multiple
-  // leagues can share a dungeonType, e.g. do2-s2-comp). Thread it through so the
+  // The league slug identifies the run's league (several leagues can play one
+  // world, e.g. do2-s2-comp and do2-s2-practice). Thread it through so the
   // entrypoint can fetch GET /leagues/<slug>/server-spec. Fall back to the
   // dungeonType when a claim predates slug metadata.
   const leagueSlug = metadata.get('slug') || dungeonType;
@@ -947,11 +947,13 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
     { upsert: true, new: true }
   );
 
-  // Resolve mc-version from the league's authoritative server spec. It must be
-  // known BEFORE launch because ecs.go injects it as the container VERSION env
-  // (the MC version can't change after the task starts).
+  // Resolve mc-version from the league's world spec. It must be known BEFORE
+  // launch because ecs.go injects it as the container VERSION env (the MC
+  // version can't change after the task starts). The world slug is passed on so
+  // the dungeon reports which world it loaded; leagues without a world have none
   const league = await getLeagueBySlug(leagueSlug);
-  const mcVersion = league?.server?.minecraft?.version || '';
+  const serverSpec = league ? await getServerSpec(league) : null;
+  const mcVersion = serverSpec?.minecraft?.version || '';
 
   // Create task for job-scheduler to pick up
   const taskArgs = [
@@ -961,6 +963,9 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
     `dungeon-type=${dungeonType}`,
     `league-slug=${leagueSlug}`,
   ];
+  if (league?.world) {
+    taskArgs.push(`world-slug=${league.world}`);
+  }
   if (mcVersion) {
     taskArgs.push(`mc-version=${mcVersion}`);
   }

@@ -63,14 +63,9 @@ export interface ILeagueDeck {
 // --- Server (DEPRECATED: moved to the World, see world.interfaces.ts) ---
 //
 // Kept readable until the cluster is migrated to worlds. New code reads the world.
-// Authoritative per-league runtime config:
-//
-// The league doc is the single source of truth for how a league's servers
-// (dungeons that play this league's world, and the build sandbox) are
-// provisioned. On save these fields are PROJECTED into the flat per-entity
-// `Config` docs (entity=<slug>) that the container entrypoints already read
-// (see league.service projectServerConfigs), so the runtime contract is
-// unchanged — humans edit the league doc, not the configs.
+// Per-league runtime config: how a league's servers (dungeons that play this
+// league's world, and the build sandbox) are provisioned. Container entrypoints
+// read it through GET /leagues/:slug/server-spec.
 
 // Where a dungeon of this league sources its world:
 //   - 'restic'      restore the league's own latest restic snapshot
