@@ -6,6 +6,22 @@ export const getLeagueBySlug = {
   }),
 };
 
+const builders = Joi.object().keys({
+  players: Joi.array().items(Joi.string()),
+  idleTimeoutMinutes: Joi.number().integer().min(5).max(120),
+  preventSandboxing: Joi.boolean(),
+  forkSource: Joi.object().keys({
+    repo: Joi.string().required(),
+    snapshotId: Joi.string(),
+  }),
+});
+
+const phase = Joi.object().keys({
+  phase: Joi.number().integer().required(),
+  start: Joi.string().required(),
+  end: Joi.string().required(),
+});
+
 export const upsertLeague = {
   body: Joi.object().keys({
     slug: Joi.string().required(),
@@ -15,6 +31,7 @@ export const upsertLeague = {
     display: Joi.object().required(),
     members: Joi.array().items(Joi.string()),
     joinPolicy: Joi.string().valid('auto', 'open', 'invite-only', 'approval'),
+    builders,
     items: Joi.object().required(),
     trades: Joi.array(),
     deck: Joi.object().required(),
@@ -23,6 +40,7 @@ export const upsertLeague = {
       minPlayers: Joi.number().integer().min(1).required(),
       maxPlayers: Joi.number().integer().min(Joi.ref('minPlayers')).required(),
     }),
+    phases: Joi.array().items(phase),
     phaseTransition: Joi.object(),
     scoring: Joi.object().allow(null),
     eventHandlers: Joi.array(),
