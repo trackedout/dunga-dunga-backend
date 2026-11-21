@@ -318,14 +318,14 @@ components:
           description: restic restores the world's own snapshot, s3-zip pulls a prebuilt dungeon world zip
         zip:
           type: string
-          description: Only for s3-zip. A full s3 URI or a key relative to the backups bucket
+          description: Required for s3-zip, not allowed for restic. A full s3 URI or a key relative to the backups bucket
 
     World:
       type: object
       description: >
         The place leagues play in. Several leagues can play one world. Its slug is the
         dungeon routing key. Server assets are world-only
-      required: [slug, storage]
+      required: [slug, storage, claimFilters, minecraft, datapacks, mods, resourcePack]
       properties:
         id:
           type: string
@@ -334,7 +334,7 @@ components:
         buildServer:
           type: string
           enum: [builders, builders2]
-          description: A persistent build server that owns the world. Unset means on-demand sandboxes
+          description: A persistent build server that owns the world, and only that world. Unset means on-demand sandboxes
         builders:
           type: array
           description: Players allowed to build, besides the owners of the leagues playing the world
@@ -355,28 +355,37 @@ components:
           $ref: '#/components/schemas/WorldStorage'
         claimFilters:
           type: object
+          description: An empty object means no filters
           additionalProperties:
             type: array
             items:
               type: string
         minecraft:
           type: object
+          required: [version, protocol]
           properties:
             version:
               type: string
             protocol:
               type: integer
+              description: 0 skips the check of the player's client version
         datapacks:
           type: array
+          description: An empty array means none
           items:
             $ref: '#/components/schemas/LeagueAsset'
         mods:
           type: array
+          description: An empty array means none
           items:
             $ref: '#/components/schemas/LeagueAsset'
         resourcePack:
           type: object
+          description: All four fields, or only none set to true for a world without a resource pack
           properties:
+            none:
+              type: boolean
+              enum: [true]
             url:
               type: string
             sha1:

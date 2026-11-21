@@ -1,14 +1,20 @@
 import mongoose from 'mongoose';
 import toJSON from '../toJSON/toJSON';
 import { IWorldDoc, IWorldModel } from './world.interfaces';
-import { assetSchema, minecraftSchema, resourcePackSchema } from './world.schemas';
+import { worldAssetSchema, worldMinecraftSchema, worldResourcePackSchema } from './world.schemas';
 
 const storageSchema = new mongoose.Schema(
   {
-    // Default 'restic': a world plays its own snapshot; a missing snapshot is a
-    // hard failure (no fallthrough to the shared builders zip)
-    source: { type: String, enum: ['restic', 's3-zip'], required: true, default: 'restic' },
-    zip: { type: String },
+    source: { type: String, enum: ['restic', 's3-zip'], required: true },
+    // Required for s3-zip, not allowed for restic
+    zip: {
+      type: String,
+      required: [function (this: { source?: string }) { return this.source === 's3-zip'; }, 'storage.zip is required when the source is s3-zip'],
+      validate: {
+        validator(this: { source?: string }, zip: string | undefined) { return zip === undefined || this.source === 's3-zip'; },
+        message: 'storage.zip is only allowed when the source is s3-zip',
+      },
+    },
   },
   { _id: false }
 );
@@ -49,20 +55,23 @@ const worldSchema = new mongoose.Schema<IWorldDoc, IWorldModel>(
       type: storageSchema,
       required: true,
     },
-    claimFilters: { type: mongoose.Schema.Types.Mixed, default: {} },
-    minecraft: { type: minecraftSchema, default: () => ({}) },
-    datapacks: { type: [assetSchema], default: [] },
-    mods: { type: [assetSchema], default: [] },
-    resourcePack: { type: resourcePackSchema, default: () => ({}) },
+    // Required with no defaults: a world that leaves a field out must be rejected,
+    // not boot on a guess. {} / [] / null are the explicit "none" values
+    claimFilters: { type: mongoose.Schema.Types.Mixed, required: true },
+    minecraft: { type: worldMinecraftSchema, required: true },
+    datapacks: { type: [worldAssetSchema], required: true, default: undefined },
+    mods: { type: [worldAssetSchema], required: true, default: undefined },
+    resourcePack: { type: worldResourcePackSchema, required: true, default: undefined },
   },
   {
     timestamps: true,
     collection: 'worlds',
+    // Keep an explicit empty claimFilters ({}) instead of dropping it on save
+    minimize: false,
   }
 );
+
 
 worldSchema.plugin(toJSON);
 
 const World = mongoose.model<IWorldDoc, IWorldModel>('World', worldSchema);
-
-export default World;

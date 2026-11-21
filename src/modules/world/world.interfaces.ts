@@ -1,5 +1,5 @@
 import { Model, Document } from 'mongoose';
-import { ILeagueAsset, ILeagueMinecraft, ILeagueResourcePack, WorldSource } from '../league/league.interfaces';
+import { WorldSource } from '../league/league.interfaces';
 
 // A world is the place leagues play in. Several leagues can play one world
 // (do2-s2-comp, do2-s2-practice and do2-s2-hardcore all play do2-s2). It owns
@@ -15,10 +15,36 @@ export interface IWorldStorage {
   // tracked-out-sandboxes-<env>/<slug>. A missing snapshot fails the instance.
   // 's3-zip': pull a prebuilt dungeon world zip from the backups bucket
   source: WorldSource;
-  // Only used when source is 's3-zip': a full "s3://bucket/key" URI or a key
-  // relative to the backups bucket. Unset keeps the legacy per-dungeon-type prefix
+  // Required when source is 's3-zip', not allowed otherwise: a full
+  // "s3://bucket/key" URI or a key relative to the backups bucket
   zip?: string;
 }
+
+export interface IWorldMinecraft {
+  // The MC server version, always explicit (the baked-in version is spelled out too)
+  version: string;
+  // Network protocol of `version`. Queuing is rejected unless the player's client
+  // reports it. 0 is an explicit "do not check the client version"
+  protocol: number;
+}
+
+// A downloadable release asset (datapack zip or mod jar), every field explicit
+export interface IWorldAsset {
+  // GitHub repo in "owner/name" form, e.g. "trackedout/Brilliance"
+  repo: string;
+  // Release asset filename to download, e.g. "brilliance-datapack.zip"
+  asset: string;
+  // Release tag to pull ("latest" or a pinned tag)
+  version: string;
+  enabled: boolean;
+  // Whether the download sends the GITHUB_TOKEN auth header
+  authenticated: boolean;
+}
+
+// Either all four fields, or only `none: true` for a world without a resource pack
+export type IWorldResourcePack =
+  | { url: string; sha1: string; modernUrl: string; modernSha1: string; none?: never }
+  | { none: true; url?: never; sha1?: never; modernUrl?: never; modernSha1?: never };
 
 // The world to bootstrap from on first launch, restic copy within the sandbox
 // bucket. `snapshotId` defaults to "latest". Unset forks the "_base" repo
@@ -39,14 +65,16 @@ export interface IWorld {
   idleTimeoutMinutes?: number;
   forkFrom?: IWorldForkFrom;
   storage: IWorldStorage;
-  // Claim routing filters
+  // Claim routing filters. {} is an explicit "no filters"
   claimFilters: Record<string, string[]>;
-  minecraft: ILeagueMinecraft;
-  // Datapacks layered onto this world, in order
-  datapacks: ILeagueAsset[];
-  // Mods installed on this world's servers (agronet is just one entry)
-  mods: ILeagueAsset[];
-  resourcePack: ILeagueResourcePack;
+  minecraft: IWorldMinecraft;
+  // Datapacks layered onto this world, in order. [] is an explicit "none"
+  datapacks: IWorldAsset[];
+  // Mods installed on this world's servers (agronet is just one entry). [] is an
+  // explicit "none"
+  mods: IWorldAsset[];
+  // { none: true } is an explicit "this world has no resource pack"
+  resourcePack: IWorldResourcePack;
 }
 
 export interface IWorldDoc extends IWorld, Document {
@@ -58,14 +86,15 @@ export interface IWorldModel extends Model<IWorldDoc> {}
 
 // What container entrypoints read from a server-spec endpoint. The shape is
 // the one the league `server` block had, so the entrypoints keep working:
-// dungeonType is the world slug, worldSource and worldZip come from the storage
+// dungeonType is the world slug, worldSource and worldZip come from the storage.
+// The world's values are returned as stored, nothing is filled in
 export interface IServerSpec {
   dungeonType: string;
   claimFilters: Record<string, string[]>;
   worldSource: WorldSource;
   worldZip?: string;
-  minecraft: ILeagueMinecraft;
-  datapacks: ILeagueAsset[];
-  mods: ILeagueAsset[];
-  resourcePack: ILeagueResourcePack;
+  minecraft: IWorldMinecraft;
+  datapacks: IWorldAsset[];
+  mods: IWorldAsset[];
+  resourcePack: IWorldResourcePack;
 }
