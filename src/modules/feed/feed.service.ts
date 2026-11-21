@@ -358,6 +358,10 @@ export interface RunDetail {
   endTime: string | null;
   server: string;
   datapackVersion: string | null;
+  // The world the dungeon loaded and the snapshot it loaded it from, written by
+  // the dungeon instance. Absent on runs that predate them
+  world: string | null;
+  snapshot: string | null;
   killer: string | null;
   maxClankReached: boolean;
   events: RunDetailEvent[];
@@ -391,6 +395,8 @@ export async function getRunById(runId: string): Promise<RunDetail | null> {
   const runType = rawRunType ? (runTypeMap[rawRunType] ?? rawRunType) : null;
   const claimMetaRaw = claim ? (claim.metadata as unknown as Record<string, string>) : null;
   const difficulty = richMeta['difficulty'] ?? claimMetaRaw?.['difficulty'] ?? null;
+  const runMetadataValue = (key: string): string | null =>
+    claimMetaRaw?.[key] ?? events.map((e) => allMeta(e)[key]).find(Boolean) ?? null;
   const startTimeSec = richMeta['start-time']
     ? parseInt(richMeta['start-time'], 10)
     : claimMetaRaw?.['start-time']
@@ -513,6 +519,8 @@ export async function getRunById(runId: string): Promise<RunDetail | null> {
     endTime,
     server,
     datapackVersion: claimMetaRaw?.['datapack-version'] ?? null,
+    world: runMetadataValue('world'),
+    snapshot: runMetadataValue('snapshot'),
     killer,
     maxClankReached,
     events: eventList,
