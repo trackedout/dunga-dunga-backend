@@ -1,4 +1,5 @@
 import LeagueSandbox from './league-sandbox.model';
+import League from './league.model';
 import { ILeagueSandboxDoc, SandboxState } from './league-sandbox.interfaces';
 
 const TOTAL_SLOTS = 10;
@@ -7,6 +8,17 @@ const SLOT_START = 400;
 
 export const getSandboxByLeague = async (leagueSlug: string): Promise<ILeagueSandboxDoc | null> => {
   return LeagueSandbox.findOne({ leagueSlug, state: { $ne: 'STOPPED' } }).exec();
+};
+
+// The active sandbox of another league playing the same world. The world's EFS
+// directory and restic repo are shared, so a second sandbox would be a second writer
+export const getActiveSandboxOfWorld = async (world: string, exceptLeagueSlug: string): Promise<ILeagueSandboxDoc | null> => {
+  const leagues = await League.find({ world, slug: { $ne: exceptLeagueSlug } })
+    .select({ slug: 1 })
+    .lean()
+    .exec();
+  const leagueSlugs = leagues.map((league) => league.slug);
+  return LeagueSandbox.findOne({ leagueSlug: { $in: leagueSlugs }, state: { $ne: 'STOPPED' } }).exec();
 };
 
 export const allocateSlot = async (): Promise<string> => {

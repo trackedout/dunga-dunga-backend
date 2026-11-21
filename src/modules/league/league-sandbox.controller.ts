@@ -60,11 +60,26 @@ export const launchSandbox = catchAsync(async (req: Request, res: Response) => {
     return;
   }
 
+  if (league.world) {
+    const worldSandbox = await sandboxService.getActiveSandboxOfWorld(league.world, slug);
+    if (worldSandbox) {
+      res.status(httpStatus.CONFLICT).send({
+        code: 409,
+        message: `World '${league.world}' already has a sandbox running for league '${worldSandbox.leagueSlug}'`,
+      });
+      return;
+    }
+  }
+
   const slot = await sandboxService.allocateSlot();
   const instance = await sandboxService.createSandboxInstance(slug, slot);
 
   const env = process.env['NODE_ENV'] === 'production' ? 'prod' : 'dev';
-  await scheduleJob([`launch-ecs-sandbox-${env}`, slot, `league=${slug}`]);
+  const launchArgs = [`launch-ecs-sandbox-${env}`, slot, `league=${slug}`];
+  if (league.world) {
+    launchArgs.push(`world=${league.world}`);
+  }
+  await scheduleJob(launchArgs);
 
   logger.info(`Sandbox launch requested for league ${slug} on slot ${slot}`);
   res.status(httpStatus.ACCEPTED).send(instance);
