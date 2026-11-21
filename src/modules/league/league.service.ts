@@ -87,26 +87,39 @@ export const seedDefaultPhases = async (): Promise<void> => {
 };
 
 // The functions below read through the league's world. A league that has no
-// world yet (the cluster is not migrated) falls back to its own deprecated
-// `server` and `builders` fields. They return null when the league names a
-// world that does not exist
+// world falls back to its own deprecated `server` and `builders` fields. Burn is
+// migrated; production is not yet, so the fallback stays until it is. Each use
+// logs a warning so a league that was left out of the migration is noticed
+const warnLeagueHasNoWorld = (league: ILeagueDoc, reading: string): void => {
+  logger.warn(`League '${league.slug}' has no world, reading its deprecated ${reading}; migrate it to a world`);
+};
 
+// They return null when the league names a world that does not exist
 export const getServerSpec = async (league: ILeagueDoc): Promise<IServerSpec | ILeagueServer | null> => {
-  if (!league.world) return league.server ?? null;
+  if (!league.world) {
+    warnLeagueHasNoWorld(league, 'server block');
+    return league.server ?? null;
+  }
   const world = await worldService.getWorldBySlug(league.world);
   return world ? worldService.toServerSpec(world) : null;
 };
 
 // The league owner, then the world's builders
 export const getBuilderNames = async (league: ILeagueDoc): Promise<string[] | null> => {
-  if (!league.world) return [...new Set([league.owner, ...(league.builders?.players ?? [])])];
+  if (!league.world) {
+    warnLeagueHasNoWorld(league, 'builders block');
+    return [...new Set([league.owner, ...(league.builders?.players ?? [])])];
+  }
   const world = await worldService.getWorldBySlug(league.world);
   return world ? [...new Set([league.owner, ...(world.builders ?? [])])] : null;
 };
 
 // The dungeon routing key of the league: the slug of the world it plays. A
 // league without a world falls back to its deprecated server.dungeonType
-export const getDungeonType = (league: ILeagueDoc): string | undefined => league.world ?? league.server?.dungeonType;
+export const getDungeonType = (league: ILeagueDoc): string | undefined => {
+  if (!league.world) warnLeagueHasNoWorld(league, 'server.dungeonType');
+  return league.world ?? league.server?.dungeonType;
+};
 
 export interface PersistentBuildServer {
   // True when a persistent build server owns the world, so no on-demand sandbox may launch
@@ -116,7 +129,10 @@ export interface PersistentBuildServer {
 }
 
 export const getPersistentBuildServer = async (league: ILeagueDoc): Promise<PersistentBuildServer | null> => {
-  if (!league.world) return { owned: Boolean(league.builders?.preventSandboxing) };
+  if (!league.world) {
+    warnLeagueHasNoWorld(league, 'builders.preventSandboxing');
+    return { owned: Boolean(league.builders?.preventSandboxing) };
+  }
   const world = await worldService.getWorldBySlug(league.world);
   if (!world) return null;
   return { owned: Boolean(world.buildServer), buildServer: world.buildServer };

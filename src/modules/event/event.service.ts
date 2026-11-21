@@ -734,11 +734,17 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
   // `mc-protocol`; the league's world pins its expected protocol in minecraft.
   // A league without an expected protocol opts out of the check.
   const serverSpec = await getServerSpec(requestedLeague);
-  const expectedProtocol = serverSpec?.minecraft?.protocol;
+  if (!serverSpec) {
+    throw new ApiError(
+      httpStatus.PRECONDITION_FAILED,
+      `Cannot queue for league '${slug}': ${requestedLeague.world ? `its world '${requestedLeague.world}' does not exist` : 'it has no world'}`
+    );
+  }
+  const expectedProtocol = serverSpec.minecraft?.protocol;
   if (expectedProtocol) {
     const clientProtocolRaw = metadata.get('mc-protocol');
     const clientProtocol = clientProtocolRaw ? Number(clientProtocolRaw) : NaN;
-    const leagueVersion = serverSpec?.minecraft?.version || 'the required version';
+    const leagueVersion = serverSpec.minecraft?.version || 'the required version';
 
     if (!Number.isFinite(clientProtocol)) {
       throw new ApiError(

@@ -953,7 +953,10 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
   // the dungeon reports which world it loaded; leagues without a world have none
   const league = await getLeagueBySlug(leagueSlug);
   const serverSpec = league ? await getServerSpec(league) : null;
-  const mcVersion = serverSpec?.minecraft?.version || '';
+  if (!serverSpec) {
+    throw new Error(`Cannot launch ${dungeonName} for ${playerName}: league '${leagueSlug}' has no server spec (unknown league or world)`);
+  }
+  const mcVersion = serverSpec.minecraft?.version;
 
   // Create task for job-scheduler to pick up
   const taskArgs = [
