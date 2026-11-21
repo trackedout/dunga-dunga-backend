@@ -31,6 +31,8 @@ export const upsertLeague = {
     display: Joi.object().required(),
     members: Joi.array().items(Joi.string()),
     joinPolicy: Joi.string().valid('auto', 'open', 'invite-only', 'approval'),
+    // legacy field still stored on older league docs and echoed back by GET; replaced by server.dungeonType
+    dungeon: Joi.any().strip(),
     builders,
     items: Joi.object().required(),
     trades: Joi.array(),
