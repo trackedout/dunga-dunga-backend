@@ -20,6 +20,7 @@ export enum PlayerEvents {
 
   PLAYER_DIED = 'player-died',
   HARDCORE_DECK_RESET = 'hardcore-deck-reset',
+  DRAFT_LEAGUE_SELECTED = 'draft-league-selected',
 
   GAME_WON = 'game-won',
 

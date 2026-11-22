@@ -25,6 +25,7 @@ import { sendBugReportToDiscord } from './discordBugReporter';
 import { executeLeagueEventHandlers } from '../league/league.event-handler';
 import { invalidateClaimAndNotify, tryMovePlayerToDungeon } from '../../worker';
 import { Config } from '../config';
+import { getServerSettings, SERVER_SETTINGS_SLUG } from '../settings/settings.service';
 import { Lock } from '../lock';
 import Party from '../party/party.model';
 import { PartyStates } from '../party/party.interfaces';
@@ -131,6 +132,10 @@ export const createEvent = async (eventBody: NewCreatedEvent): Promise<IEventDoc
         await resetHardcoreDeck(eventBody);
         break;
 
+      case PlayerEvents.DRAFT_LEAGUE_SELECTED:
+        await seedDraftLeague(eventBody);
+        break;
+
       case PlayerEvents.BUG_REPORT:
         await sendBugReportToDiscord(eventBody);
         break;
@@ -169,17 +174,42 @@ async function createPlayerRecordIfMissing(eventBody: NewCreatedEvent) {
   const activeLeagues = await getActiveLeagues();
   for (const league of activeLeagues) {
     await ensureDeckIsSeeded(eventBody.player, league);
+    await ensureShardsAreSeeded(eventBody.player, league);
   }
 
-  for (const league of activeLeagues) {
-    // league.items is a Mongoose Map — read via the Map-safe helper (bracket
-    // access silently returns undefined, which previously broke shard seeding).
-    const shardsItem = getMapValue<ISingleScoreboardItem>(league.items, 'shards');
-    if (shardsItem?.scoreboard && shardsItem?.startingAmount) {
-      await ensureScoreboardIsSeeded(eventBody.player, league.slug, shardsItem.scoreboard, shardsItem.startingAmount);
-    }
+  const { defaultRunMode } = await getServerSettings();
+  if (!defaultRunMode) {
+    throw new ApiError(httpStatus.SERVICE_UNAVAILABLE, `Settings '${SERVER_SETTINGS_SLUG}' have no defaultRunMode, cannot seed the run mode`);
   }
-  await ensureConfigIsSeeded(eventBody.player, 'filter-mode-slug', 'do2-s2-practice'); // run-mode
+  await ensureConfigIsSeeded(eventBody.player, 'filter-mode-slug', defaultRunMode); // run-mode
+}
+
+// Staff with the draft permission pick a draft league as their run mode. Citadel
+// checks the permission; the backend only seeds what the player needs to use it
+async function seedDraftLeague(eventBody: NewCreatedEvent) {
+  const slug = getEventMetadata(eventBody).get('slug');
+  if (!slug) {
+    throw new ApiError(httpStatus.BAD_REQUEST, `${eventBody.name} event is missing required \`slug\` metadata`);
+  }
+  const league = await getLeagueBySlug(slug);
+  if (!league) {
+    throw new ApiError(httpStatus.NOT_FOUND, `No league found for slug '${slug}'`);
+  }
+  if (league.state !== 'draft') {
+    throw new ApiError(httpStatus.PRECONDITION_FAILED, `League '${slug}' is ${league.state}, not a draft, only draft leagues are seeded on selection`);
+  }
+
+  await ensureDeckIsSeeded(eventBody.player, league);
+  await ensureShardsAreSeeded(eventBody.player, league);
+}
+
+async function ensureShardsAreSeeded(playerName: string, league: ILeagueDoc) {
+  // league.items is a Mongoose Map — read via the Map-safe helper (bracket
+  // access silently returns undefined, which previously broke shard seeding).
+  const shardsItem = getMapValue<ISingleScoreboardItem>(league.items, 'shards');
+  if (shardsItem?.scoreboard && shardsItem?.startingAmount) {
+    await ensureScoreboardIsSeeded(playerName, league.slug, shardsItem.scoreboard, shardsItem.startingAmount);
+  }
 }
 
 async function warnPlayerIfUnsupportedVersion(eventBody: NewCreatedEvent) {
@@ -720,13 +750,26 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
 
   // Play is gated on league state: players can select and view an old season's
   // deck (the lobby cache serves all leagues), but only ACTIVE leagues can be
-  // queued into. Completed/archived/draft leagues are rejected here with a
-  // message rather than being hidden.
-  if (requestedLeague.state !== 'active') {
-    throw new ApiError(
-      httpStatus.PRECONDITION_FAILED,
-      `'${requestedLeague.displayName ?? requestedLeague.slug}' has ended and can no longer be played; you can still view its deck, but pick an active league to play`
-    );
+  // queued into. A draft is playable only when Citadel marks the event, which it
+  // does for players holding the draft permission.
+  const leagueName = requestedLeague.displayName ?? requestedLeague.slug;
+  const allowDraft = metadata.get('allow-draft') === 'true';
+  switch (requestedLeague.state) {
+    case 'active':
+      break;
+    case 'draft':
+      if (!allowDraft) {
+        throw new ApiError(httpStatus.PRECONDITION_FAILED, `'${leagueName}' has not been released yet and cannot be played`);
+      }
+      break;
+    case 'completed':
+    case 'archived':
+      throw new ApiError(
+        httpStatus.PRECONDITION_FAILED,
+        `'${leagueName}' has ended and can no longer be played; you can still view its deck, but pick an active league to play`
+      );
+    default:
+      throw new ApiError(httpStatus.PRECONDITION_FAILED, `'${leagueName}' is in unknown state '${requestedLeague.state}' and cannot be played`);
   }
 
   // The player's Minecraft client must match the league's server version. Citadel
