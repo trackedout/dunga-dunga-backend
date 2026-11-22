@@ -31,8 +31,9 @@ export const getLeagueByRunType = async (runType: string): Promise<ILeagueDoc | 
 
 // Build the metadata.slug filter for a run-type query parameter. An unknown
 // value is returned unchanged, so unknown/test values still filter to themselves.
-// The API filters runs by a league slug, or by a run mode code that spans every
-// league of that mode: p = practice, c = competitive (all seasons), h = hardcore.
+// The API filters runs by a league slug, by a world slug (every league playing
+// that world, i.e. one season), or by a run mode code that spans every league of
+// that mode: p = practice, c = competitive (all seasons), h = hardcore.
 // The mode of a league is its display.runTypeId.
 const RUN_MODE_TYPE_IDS: Record<string, number> = { p: 1, c: 2, h: 3 };
 
@@ -41,7 +42,10 @@ export const slugFilterForRunType = async (input: string): Promise<string | { $i
   if (league) return league.slug;
 
   const runTypeId = RUN_MODE_TYPE_IDS[input];
-  if (runTypeId === undefined) return input;
+  if (runTypeId === undefined) {
+    const worldLeagues = await League.find({ world: input }).select({ slug: 1 }).lean().exec();
+    return worldLeagues.length > 0 ? { $in: worldLeagues.map((l) => l.slug) } : input;
+  }
 
   const leagues = await League.find({ 'display.runTypeId': runTypeId }).select({ slug: 1 }).lean().exec();
   return { $in: leagues.map((l) => l.slug) };

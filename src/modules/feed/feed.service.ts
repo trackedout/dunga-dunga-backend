@@ -15,6 +15,8 @@ export interface FeedOptions {
   difficulty?: string | string[];
   player?: string;
   phase?: number;
+  // The league (slug) the phase belongs to. Required with phase
+  league?: string;
   hasEvent?: string | string[];
 }
 
@@ -85,9 +87,9 @@ async function _fetchFeed(options: FeedOptions, cacheKey: string): Promise<FeedR
   };
   if (options.player) matchStage['player'] = { $regex: options.player, $options: 'i' };
 
-  // Phase filter: the phase's window in the phase filter league's schedule, that league's runs only
+  // Phase filter: the phase's window in the named league's schedule, that league's runs only
   if (options.phase != null) {
-    const { leagueSlug, window } = await getPhaseFilter(options.phase);
+    const { leagueSlug, window } = await getPhaseFilter(options.phase, options.league);
     if (window) matchStage['createdAt'] = { ...((matchStage['createdAt'] as object) ?? {}), $gte: window.start, $lte: window.end };
     matchStage['metadata.slug'] = leagueSlug;
   } else if (options.runType) {
@@ -194,21 +196,7 @@ async function _fetchFeed(options: FeedOptions, cacheKey: string): Promise<FeedR
           server: '$claimant',
           runId: '$metadata.run-id',
           difficulty: '$metadata.difficulty',
-          runType: {
-            $let: {
-              vars: { rt: '$metadata.slug' },
-              in: {
-                $switch: {
-                  branches: [
-                    { case: { $eq: ['$$rt', 'do2-s2-practice'] }, then: 'p' },
-                    { case: { $in: ['$$rt', ['do2-s1-comp', 'do2-s2-comp']] }, then: 'c' },
-                    { case: { $eq: ['$$rt', 'do2-s2-hardcore'] }, then: 'h' },
-                  ],
-                  default: '$$rt',
-                },
-              },
-            },
-          },
+          runType: '$metadata.slug',
           createdAt: { $dateToString: { format: '%Y-%m-%dT%H:%M:%S.%LZ', date: '$createdAt' } },
           // Derive outcome event name from game-won metadata
           eventName: {
@@ -283,16 +271,7 @@ async function _fetchFeed(options: FeedOptions, cacheKey: string): Promise<FeedR
           runInfo: {
             dungeon: '$claimant',
             difficulty: '$metadata.difficulty',
-            runType: {
-              $switch: {
-                branches: [
-                  { case: { $eq: ['$metadata.slug', 'do2-s2-practice'] }, then: 'p' },
-                  { case: { $in: ['$metadata.slug', ['do2-s1-comp', 'do2-s2-comp']] }, then: 'c' },
-                  { case: { $eq: ['$metadata.slug', 'do2-s2-hardcore'] }, then: 'h' },
-                ],
-                default: '$metadata.slug',
-              },
-            },
+            runType: '$metadata.slug',
             startTime: {
               $cond: {
                 if: { $gt: ['$metadata.start-time', null] },
@@ -385,9 +364,7 @@ export async function getRunById(runId: string): Promise<RunDetail | null> {
     return m['end-time'] ? m : best;
   }, allMeta(first));
 
-  const rawRunType = richMeta['slug'] ?? null;
-  const runTypeMap: Record<string, string> = { 'do2-s2-practice': 'p', 'do2-s1-comp': 'c', 'do2-s2-comp': 'c', 'do2-s2-hardcore': 'h' };
-  const runType = rawRunType ? (runTypeMap[rawRunType] ?? rawRunType) : null;
+  const runType = richMeta['slug'] ?? null;
   const claimMetaRaw = claim ? (claim.metadata as unknown as Record<string, string>) : null;
   const difficulty = richMeta['difficulty'] ?? claimMetaRaw?.['difficulty'] ?? null;
   const runMetadataValue = (key: string): string | null =>

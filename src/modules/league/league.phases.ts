@@ -2,7 +2,8 @@ import League from './league.model';
 import LeaguePhaseState from './league-phase.model';
 import { ILeagueDoc } from './league.interfaces';
 import { PhaseState } from './league-phase.interfaces';
-import { getServerSettings } from '../settings/settings.service';
+import httpStatus from 'http-status';
+import { ApiError } from '../errors';
 
 export interface ILeaguePhase {
   phase: number;
@@ -65,11 +66,12 @@ export interface IPhaseFilter {
   window: { start: Date; end: Date } | null;
 }
 
-// A website phase filter (feed, stats) covers one phase of the league named by the
-// settings' leagues.phaseFilter
-export const getPhaseFilter = async (phase: number): Promise<IPhaseFilter> => {
-  const leagueSlug = (await getServerSettings()).leagues.phaseFilter;
+// A website phase filter (feed, stats) covers one phase of the named league. The
+// window is null when the league has no such phase. An unknown league is an error
+export const getPhaseFilter = async (phase: number, leagueSlug: string | undefined): Promise<IPhaseFilter> => {
+  if (!leagueSlug) throw new ApiError(httpStatus.BAD_REQUEST, 'A phase filter needs the league it belongs to');
   const league = await League.findOne({ slug: leagueSlug }, { phases: 1 }).lean().exec();
-  const schedule = league?.phases?.find((p) => p.phase === phase);
+  if (!league) throw new ApiError(httpStatus.NOT_FOUND, `League not found: ${leagueSlug}`);
+  const schedule = league.phases?.find((p) => p.phase === phase);
   return { leagueSlug, window: schedule ? { start: new Date(schedule.start), end: new Date(schedule.end) } : null };
 };

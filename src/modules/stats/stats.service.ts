@@ -5,8 +5,8 @@ import { slugFilterForRunType } from '../league/league.service';
 const cache = new Map<string, { data: unknown; ts: number }>();
 const CACHE_TTL = 5 * 60 * 1000;
 
-export const getStats = async (runType?: string, since?: string, until?: string, phase?: number) => {
-  const key = `${runType ?? ''}|${since ?? ''}|${until ?? ''}|${phase ?? ''}`;
+export const getStats = async (runType?: string, since?: string, until?: string, phase?: number, league?: string) => {
+  const key = `${runType ?? ''}|${since ?? ''}|${until ?? ''}|${phase ?? ''}|${league ?? ''}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data;
 
@@ -16,8 +16,8 @@ export const getStats = async (runType?: string, since?: string, until?: string,
   };
 
   if (phase != null) {
-    // The phase's window in the phase filter league's schedule, that league's runs only
-    const { leagueSlug, window } = await getPhaseFilter(phase);
+    // The phase's window in the named league's schedule, that league's runs only
+    const { leagueSlug, window } = await getPhaseFilter(phase, league);
     if (window) match['createdAt'] = { $gte: window.start, $lte: window.end };
     match['metadata.slug'] = leagueSlug;
   } else {

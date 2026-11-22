@@ -13,6 +13,15 @@ export const getActiveLeagues = catchAsync(async (_req: Request, res: Response) 
   res.send({ results: leagues });
 });
 
+// GET /ember/leagues is the public, read-only view of every league (all states,
+// drafts included so staff test runs still render their badge) for the website
+export const getPublicLeagues = catchAsync(async (_req: Request, res: Response) => {
+  const leagues = await leagueService.getAllLeagues();
+  res.send({
+    results: leagues.map(({ slug, displayName, display, state, world, phases }) => ({ slug, displayName, display, state, world, phases })),
+  });
+});
+
 export const getLeagueBySlug = catchAsync(async (req: Request, res: Response) => {
   const league = await leagueService.getLeagueBySlug(req.params['slug'] as string);
   if (!league) {

@@ -7,7 +7,7 @@ export const getPlayer = {
   query: Joi.object().keys({
     since: Joi.string().isoDate().optional(),
     until: Joi.string().isoDate().optional(),
-    runType: Joi.string().valid('p', 'c', 'h').optional(),
+    runType: Joi.string().min(1).optional(),
   }),
 };
 
@@ -15,6 +15,6 @@ export const getPlayers = {
   query: Joi.object().keys({
     since: Joi.string().isoDate().optional(),
     until: Joi.string().isoDate().optional(),
-    runType: Joi.string().valid('p', 'c', 'h').optional(),
+    runType: Joi.string().min(1).optional(),
   }),
 };
