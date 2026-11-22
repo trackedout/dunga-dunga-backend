@@ -6,6 +6,6 @@ export const getStats = {
     since: Joi.string().isoDate(),
     until: Joi.string().isoDate(),
     phase: Joi.number().integer().min(1),
-    league: Joi.string().min(1).when('phase', { is: Joi.exist(), then: Joi.required() }),
+    league: Joi.string().min(1),
   }),
 };
