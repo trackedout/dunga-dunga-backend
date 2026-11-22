@@ -56,8 +56,8 @@ export const launchSandbox = catchAsync(async (req: Request, res: Response) => {
   }
 
   // A sandbox saves the world to the world's restic repo. A world stored as an s3
-  // zip is frozen, so a sandbox would boot an unrelated _base world and save
-  // edits nobody plays
+  // zip is frozen and has no snapshot there, so a sandbox would fail or boot its fork
+  // source and save edits nobody plays
   const world = league.world ? await worldService.getWorldBySlug(league.world) : null;
   if (world && world.storage.source !== 'restic') {
     res.status(httpStatus.CONFLICT).send({

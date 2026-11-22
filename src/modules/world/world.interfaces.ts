@@ -72,7 +72,9 @@ export type IWorldResourcePack =
   | { none: true; url?: never; sha1?: never; modernUrl?: never; modernSha1?: never };
 
 // The world to bootstrap from on first launch, restic copy within the sandbox
-// bucket. `snapshotId` defaults to "latest". Unset forks the "_base" repo
+// bucket: "_base" for the once-off clean world, or another world's slug.
+// `snapshotId` defaults to "latest". Unset means no fork: the world's own repo must
+// already hold a snapshot, or its sandbox stops with an error
 export interface IWorldForkFrom {
   world: string;
   snapshotId?: string;

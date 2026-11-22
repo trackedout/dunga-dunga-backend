@@ -198,6 +198,7 @@ export interface ILeagueBuilders {
   // and diverge from the persistent server's snapshot, so sandbox launch is
   // refused for these leagues (e.g. do2-s1-comp / do2-s2-comp).
   preventSandboxing?: boolean;
+  // DEPRECATED and unread: the sandbox reads the world's forkFrom instead.
   // Restic fork source: which repo (within the sandbox bucket) and snapshot the
   // league bootstraps its world from on first launch. `repo` is a repo name in
   // the sandbox bucket — "_base" for a fresh league, or another league's slug
