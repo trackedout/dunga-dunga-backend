@@ -18,8 +18,16 @@ router
   .get(sandboxController.getActiveSandboxes);
 
 router
+  .route('/phases/current')
+  .get(leagueController.getCurrentPhases);
+
+router
   .route('/:slug')
   .get(validate(leagueValidation.getLeagueBySlug), leagueController.getLeagueBySlug);
+
+router
+  .route('/:slug/phases')
+  .get(validate(leagueValidation.getLeagueBySlug), leagueController.getPhases);
 
 router
   .route('/:slug/server-spec')
@@ -146,6 +154,53 @@ export default router;
  *               $ref: '#/components/schemas/League'
  *       "404":
  *         description: Not found
+ */
+
+/**
+ * @swagger
+ * /leagues/phases/current:
+ *   get:
+ *     summary: Get the phases of the current competitive league
+ *     description: >
+ *       Of the scored leagues with a phase schedule, returns the one with an active
+ *       phase, else the one whose schedule ended last. The schedule is authored on the
+ *       league, each phase's state is runtime state.
+ *     operationId: leaguePhasesCurrent
+ *     tags: [Leagues]
+ *     responses:
+ *       "200":
+ *         description: OK
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LeaguePhases'
+ *       "404":
+ *         description: No scored league has a phase schedule
+ */
+
+/**
+ * @swagger
+ * /leagues/{slug}/phases:
+ *   get:
+ *     summary: Get a league's phases
+ *     description: The league's phase schedule with the state of each phase.
+ *     operationId: leaguePhases
+ *     tags: [Leagues]
+ *     parameters:
+ *       - in: path
+ *         name: slug
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       "200":
+ *         description: OK
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LeaguePhases'
+ *       "404":
+ *         description: League not found
  */
 
 /**

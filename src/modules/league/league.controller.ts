@@ -2,6 +2,7 @@ import httpStatus from 'http-status';
 import { Request, Response } from 'express';
 import catchAsync from '../utils/catchAsync';
 import * as leagueService from './league.service';
+import * as leaguePhases from './league.phases';
 
 // GET /leagues returns ALL leagues (not just active). The lobby + agronet
 // caches resolve leagues by slug/runTypeId and must see completed leagues so
@@ -40,6 +41,26 @@ export const getServerSpec = catchAsync(async (req: Request, res: Response) => {
     return;
   }
   res.send(spec);
+});
+
+// GET /leagues/:slug/phases — the league's phase schedule with each phase's state
+export const getPhases = catchAsync(async (req: Request, res: Response) => {
+  const league = await leagueService.getLeagueBySlug(req.params['slug'] as string);
+  if (!league) {
+    res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'League not found' });
+    return;
+  }
+  res.send(await leaguePhases.getLeaguePhases(league));
+});
+
+// GET /leagues/phases/current — the phases of the competitive league the lobby shows
+export const getCurrentPhases = catchAsync(async (_req: Request, res: Response) => {
+  const phases = await leaguePhases.getCurrentCompetitiveLeaguePhases();
+  if (!phases) {
+    res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'No scored league has a phase schedule' });
+    return;
+  }
+  res.send(phases);
 });
 
 export const upsertLeague = catchAsync(async (req: Request, res: Response) => {

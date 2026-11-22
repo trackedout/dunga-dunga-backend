@@ -620,6 +620,44 @@ components:
         name:
           type: string
 
+    LeaguePhase:
+      type: object
+      properties:
+        phase:
+          type: integer
+        start:
+          type: string
+          description: ISO 8601 UTC timestamp
+        end:
+          type: string
+          description: ISO 8601 UTC timestamp
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - COMPLETED
+            - NOT_STARTED
+
+    LeaguePhases:
+      type: object
+      properties:
+        leagueSlug:
+          type: string
+        displayName:
+          type: string
+        activePhase:
+          type: integer
+          nullable: true
+          description: The phase being played, null between phases and after the last one
+        leaderboardPhase:
+          type: integer
+          nullable: true
+          description: The highest completed phase, how far the leaderboard reaches
+        phases:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaguePhase'
+
   responses:
     Unauthorized:
       description: Unauthorized

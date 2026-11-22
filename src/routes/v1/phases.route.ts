@@ -1,30 +1,29 @@
 import express, { Router } from 'express';
 import { Request, Response } from 'express';
+import httpStatus from 'http-status';
 import catchAsync from '../../modules/utils/catchAsync';
-import Config from '../../modules/config/config.model';
+import League from '../../modules/league/league.model';
+import { getCurrentCompetitiveLeaguePhases, getLeaguePhases } from '../../modules/league/league.phases';
 
 const router: Router = express.Router();
 
+// The phases of ?league=<slug>, or of the current competitive league. The response
+// keeps the { activePhase, phases } shape the website reads
 router.route('/').get(
-  catchAsync(async (_req: Request, res: Response) => {
-    const [phaseConfigs, seasonConfigs] = await Promise.all([
-      Config.find({ entity: { $regex: /^phase-\d+$/ } }).lean(),
-      Config.find({ entity: 'comp-season', key: 'current-phase' }).lean(),
-    ]);
-
-    const activePhase = seasonConfigs[0] ? Number(seasonConfigs[0].value) : undefined;
-
-    const phaseMap: Record<number, { phase: number; start?: string; end?: string }> = {};
-    for (const doc of phaseConfigs) {
-      const num = Number(doc.entity.replace('phase-', ''));
-      if (!phaseMap[num]) phaseMap[num] = { phase: num };
-      if (doc.key === 'start-time') phaseMap[num]!.start = doc.value;
-      if (doc.key === 'end-time') phaseMap[num]!.end = doc.value;
+  catchAsync(async (req: Request, res: Response) => {
+    const slug = typeof req.query['league'] === 'string' ? req.query['league'] : undefined;
+    const league = slug ? await League.findOne({ slug }).exec() : null;
+    if (slug && !league) {
+      res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'League not found' });
+      return;
     }
 
-    const phases = Object.values(phaseMap).sort((a, b) => a.phase - b.phase);
-
-    res.send({ activePhase, phases });
+    const phases = league ? await getLeaguePhases(league) : await getCurrentCompetitiveLeaguePhases();
+    if (!phases) {
+      res.send({ phases: [] });
+      return;
+    }
+    res.send({ ...phases, activePhase: phases.activePhase ?? undefined });
   })
 );
 
