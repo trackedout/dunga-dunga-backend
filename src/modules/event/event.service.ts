@@ -700,6 +700,10 @@ async function allowPlayerToPlayDO2(eventBody: NewCreatedEvent) {
   logger.info(`Set ${player.playerName} as allowed to play Decked Out 2`);
 }
 
+function leagueHasDeck(league: ILeagueDoc): boolean {
+  return (league.deck?.defaultCards?.length ?? 0) > 0;
+}
+
 async function addPlayerToQueue(eventBody: NewCreatedEvent) {
   const player = await Players.findOne({
     playerName: eventBody.player,
@@ -715,10 +719,6 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
 
   if (player.state !== QueueStates.IN_LOBBY) {
     throw new ApiError(httpStatus.PRECONDITION_FAILED, `Player '${eventBody.player}' is in state ${player.state}, preventing re-queue`);
-  }
-
-  if (!(await Card.findOne({ player: player.playerName }).exec())) {
-    throw new ApiError(httpStatus.PRECONDITION_FAILED, `Player '${eventBody.player}' has no cards`);
   }
 
   if (
@@ -758,6 +758,11 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
     throw new ApiError(httpStatus.NOT_FOUND, `No league found for slug '${requestedSlug}'; cannot queue`);
   }
   const slug = requestedLeague.slug;
+
+  // Only a league that plays cards needs them. One without a deck (Hungry Hermits) is open to players who never played Decked Out
+  if (leagueHasDeck(requestedLeague) && !(await Card.findOne({ player: player.playerName }).exec())) {
+    throw new ApiError(httpStatus.PRECONDITION_FAILED, `Player '${eventBody.player}' has no cards`);
+  }
 
   // Play is gated on league state: players can select and view an old season's
   // deck (the lobby cache serves all leagues), but only ACTIVE leagues can be
