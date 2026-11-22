@@ -4,6 +4,7 @@ import catchAsync from '../utils/catchAsync';
 import { Task } from '../task';
 import * as leagueService from './league.service';
 import * as sandboxService from './league-sandbox.service';
+import * as worldService from '../world/world.service';
 import LeagueSandbox from './league-sandbox.model';
 import logger from '../logger/logger';
 
@@ -50,6 +51,18 @@ export const launchSandbox = catchAsync(async (req: Request, res: Response) => {
       code: 409,
       message: `League '${slug}' is built on a persistent build server; on-demand sandboxes are disabled`,
       buildServer: buildServer.buildServer,
+    });
+    return;
+  }
+
+  // A sandbox saves the world to the world's restic repo. A world stored as an s3
+  // zip is frozen, so a sandbox would boot an unrelated _base world and save
+  // edits nobody plays
+  const world = league.world ? await worldService.getWorldBySlug(league.world) : null;
+  if (world && world.storage.source !== 'restic') {
+    res.status(httpStatus.CONFLICT).send({
+      code: 409,
+      message: `World '${world.slug}' is stored as ${world.storage.source}, only restic worlds can be edited in a sandbox`,
     });
     return;
   }
