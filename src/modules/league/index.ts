@@ -6,6 +6,7 @@ import * as sandboxController from './league-sandbox.controller';
 import * as sandboxService from './league-sandbox.service';
 import League from './league.model';
 import LeaguePhaseState from './league-phase.model';
+import LeaguePhaseStats from './league-phase-stats.model';
 import LeagueSandbox from './league-sandbox.model';
 import * as leagueService from './league.service';
 import * as leagueValidation from './league.validation';
@@ -19,6 +20,7 @@ export {
   sandboxService,
   League,
   LeaguePhaseState,
+  LeaguePhaseStats,
   LeagueSandbox,
   leagueService,
   leagueValidation,

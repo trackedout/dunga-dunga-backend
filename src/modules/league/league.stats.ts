@@ -1,16 +1,20 @@
 import mongoose from 'mongoose';
 import logger from '../logger/logger';
 import { getLeagueBySlug } from './league.service';
+import LeaguePhaseStats from './league-phase-stats.model';
 
 // Tomes submitted to the shop are counted from trade-requested events, which
 // name the scoreboard they spent from.
 const TOMES_SCOREBOARD = 'do2.lifetime.escaped.tomes';
 
+const countEvents = (eventName: string) => ({
+  $sum: { $cond: [{ $eq: ['$name', eventName] }, 1, 0] },
+});
+
 /**
- * Computes player stats for a league phase by running an aggregation pipeline
- * on the events collection, filtering by the league's canonical run-type slug.
- *
- * Outputs to a collection named `playerStatsPhase${phaseNumber}`.
+ * Computes player stats for one league phase by aggregating the events of the
+ * league's own runs, and replaces the `leaguePhaseStats` documents of that
+ * league and phase with the result.
  */
 export async function computePhaseStats(
   leagueSlug: string,
@@ -20,47 +24,26 @@ export async function computePhaseStats(
 ): Promise<void> {
   const league = await getLeagueBySlug(leagueSlug);
   if (!league) {
-    logger.error(`[compute-stats] League "${leagueSlug}" not found`);
-    return;
+    throw new Error(`League "${leagueSlug}" not found`);
   }
-
-  // Run-type is slug-native after the backfill; scope this computation to the
-  // league's slug and split practice/competitive by their slugs. No hardcoded
-  // short codes.
-  const runTypeSlug = league.slug;
-  const practiceSlug = (await getLeagueBySlug('do2-s2-practice'))?.slug ?? 'do2-s2-practice';
-  const competitiveSlug = (await getLeagueBySlug('do2-s2-comp'))?.slug ?? 'do2-s2-comp';
-  const outputCollection = `playerStatsPhase${phaseNumber}`;
+  if (!mongoose.connection.db) {
+    throw new Error('No database connection available');
+  }
   const db = mongoose.connection.db;
 
-  if (!db) {
-    logger.error('[compute-stats] No database connection available');
-    return;
-  }
-
-  // Drop the output collection if it exists
-  const collections = await db.listCollections({ name: outputCollection }).toArray();
-  if (collections.length > 0) {
-    logger.info(`[compute-stats] Dropping existing collection ${outputCollection}`);
-    await db.collection(outputCollection).drop();
-  }
-
   logger.info(
-    `[compute-stats] Computing stats for league "${leagueSlug}" phase ${phaseNumber} ` +
-      `(run-type: "${runTypeSlug}", ${startDate.toISOString()} to ${endDate.toISOString()})`
+    `[compute-stats] Computing stats for league "${league.slug}" phase ${phaseNumber} ` +
+      `(${startDate.toISOString()} to ${endDate.toISOString()})`
   );
 
   const pipeline = [
     {
       $match: {
         server: { $regex: /d[0-9]{3}|lobby/ },
-        createdAt: {
-          $gte: startDate,
-          $lt: endDate,
-        },
+        createdAt: { $gte: startDate, $lt: endDate },
         $or: [
           { name: { $regex: /^game-(won|lost)$/ } },
-          { name: 'trade-requested', 'metadata.source-scoreboard': TOMES_SCOREBOARD, 'metadata.slug': competitiveSlug },
+          { name: 'trade-requested', 'metadata.source-scoreboard': TOMES_SCOREBOARD, 'metadata.slug': league.slug },
           { name: { $regex: /^difficulty-selected-.*/ } },
         ],
       },
@@ -73,229 +56,26 @@ export async function computePhaseStats(
         as: 'claimDetails',
       },
     },
-    {
-      $unwind: {
-        path: '$claimDetails',
-        preserveNullAndEmptyArrays: true,
-      },
-    },
-    // Filter to only include events matching the league's run-type slug
+    { $unwind: { path: '$claimDetails', preserveNullAndEmptyArrays: true } },
+    // Tome trades are already scoped to the league by their own slug
     {
       $match: {
-        'claimDetails.metadata.slug': runTypeSlug,
+        $or: [{ name: 'trade-requested' }, { 'claimDetails.metadata.slug': league.slug }],
       },
     },
     {
       $group: {
         _id: '$player',
-        totalPractice: {
-          $sum: { $cond: [{ $eq: ['$claimDetails.metadata.slug', practiceSlug] }, 1, 0] },
+        wins: countEvents('game-won'),
+        losses: countEvents('game-lost'),
+        easy: countEvents('difficulty-selected-easy'),
+        medium: countEvents('difficulty-selected-medium'),
+        hard: countEvents('difficulty-selected-hard'),
+        deadly: countEvents('difficulty-selected-deadly'),
+        deepFrost: countEvents('difficulty-selected-deepfrost'),
+        tomesSubmitted: {
+          $sum: { $cond: [{ $eq: ['$name', 'trade-requested'] }, { $toInt: '$metadata.source-count' }, 0] },
         },
-        totalCompetitive: {
-          $sum: { $cond: [{ $eq: ['$claimDetails.metadata.slug', competitiveSlug] }, 1, 0] },
-        },
-        totalPracticeWins: {
-          $sum: {
-            $cond: [
-              { $and: [{ $eq: ['$name', 'game-won'] }, { $eq: ['$claimDetails.metadata.slug', practiceSlug] }] },
-              1,
-              0,
-            ],
-          },
-        },
-        totalPracticeLosses: {
-          $sum: {
-            $cond: [
-              { $and: [{ $eq: ['$name', 'game-lost'] }, { $eq: ['$claimDetails.metadata.slug', practiceSlug] }] },
-              1,
-              0,
-            ],
-          },
-        },
-        totalCompetitiveWins: {
-          $sum: {
-            $cond: [
-              { $and: [{ $eq: ['$name', 'game-won'] }, { $eq: ['$claimDetails.metadata.slug', competitiveSlug] }] },
-              1,
-              0,
-            ],
-          },
-        },
-        totalCompetitiveLosses: {
-          $sum: {
-            $cond: [
-              { $and: [{ $eq: ['$name', 'game-lost'] }, { $eq: ['$claimDetails.metadata.slug', competitiveSlug] }] },
-              1,
-              0,
-            ],
-          },
-        },
-        totalTomes: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'trade-requested'] },
-                  { $eq: ['$metadata.source-scoreboard', TOMES_SCOREBOARD] },
-                  { $eq: ['$metadata.slug', competitiveSlug] },
-                ],
-              },
-              { $toInt: '$metadata.source-count' },
-              0,
-            ],
-          },
-        },
-        totalEasyPractice: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-easy'] },
-                  { $eq: ['$claimDetails.metadata.slug', practiceSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalMediumPractice: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-medium'] },
-                  { $eq: ['$claimDetails.metadata.slug', practiceSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalHardPractice: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-hard'] },
-                  { $eq: ['$claimDetails.metadata.slug', practiceSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalDeadlyPractice: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-deadly'] },
-                  { $eq: ['$claimDetails.metadata.slug', practiceSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalDeepFrostPractice: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-deepfrost'] },
-                  { $eq: ['$claimDetails.metadata.slug', practiceSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalEasyCompetitive: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-easy'] },
-                  { $eq: ['$claimDetails.metadata.slug', competitiveSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalMediumCompetitive: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-medium'] },
-                  { $eq: ['$claimDetails.metadata.slug', competitiveSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalHardCompetitive: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-hard'] },
-                  { $eq: ['$claimDetails.metadata.slug', competitiveSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalDeadlyCompetitive: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-deadly'] },
-                  { $eq: ['$claimDetails.metadata.slug', competitiveSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-        totalDeepFrostCompetitive: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$name', 'difficulty-selected-deepfrost'] },
-                  { $eq: ['$claimDetails.metadata.slug', competitiveSlug] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
-        },
-      },
-    },
-    {
-      $addFields: {
-        totalPracticeRuns: { $add: ['$totalPracticeWins', '$totalPracticeLosses'] },
-        totalCompetitiveRuns: { $add: ['$totalCompetitiveWins', '$totalCompetitiveLosses'] },
-      },
-    },
-    {
-      $addFields: {
-        totalRuns: { $add: ['$totalPracticeRuns', '$totalCompetitiveRuns'] },
       },
     },
     {
@@ -303,37 +83,30 @@ export async function computePhaseStats(
         _id: 0,
         player: '$_id',
         stats: {
-          total: '$totalRuns',
-          practice: {
-            total: '$totalPracticeRuns',
-            easy: '$totalEasyPractice',
-            medium: '$totalMediumPractice',
-            hard: '$totalHardPractice',
-            deadly: '$totalDeadlyPractice',
-            deepFrost: '$totalDeepFrostPractice',
-            wins: '$totalPracticeWins',
-            losses: '$totalPracticeLosses',
-          },
-          competitive: {
-            total: '$totalCompetitiveRuns',
-            easy: '$totalEasyCompetitive',
-            medium: '$totalMediumCompetitive',
-            hard: '$totalHardCompetitive',
-            deadly: '$totalDeadlyCompetitive',
-            deepFrost: '$totalDeepFrostCompetitive',
-            wins: '$totalCompetitiveWins',
-            losses: '$totalCompetitiveLosses',
-          },
-          tomesSubmitted: '$totalTomes',
+          total: { $add: ['$wins', '$losses'] },
+          easy: '$easy',
+          medium: '$medium',
+          hard: '$hard',
+          deadly: '$deadly',
+          deepFrost: '$deepFrost',
+          wins: '$wins',
+          losses: '$losses',
+          tomesSubmitted: '$tomesSubmitted',
         },
       },
     },
-    {
-      $out: outputCollection,
-    },
   ];
 
-  await db.collection('events').aggregate(pipeline).toArray();
+  const playerStats = await db.collection('events').aggregate(pipeline).toArray();
 
-  logger.info(`[compute-stats] Phase ${phaseNumber} stats written to collection "${outputCollection}"`);
+  await LeaguePhaseStats.deleteMany({ leagueSlug: league.slug, phase: phaseNumber });
+  if (playerStats.length > 0) {
+    await LeaguePhaseStats.insertMany(
+      playerStats.map(({ player, stats }) => ({ leagueSlug: league.slug, phase: phaseNumber, player, stats }))
+    );
+  }
+
+  logger.info(
+    `[compute-stats] Wrote ${playerStats.length} player stats for league "${league.slug}" phase ${phaseNumber}`
+  );
 }

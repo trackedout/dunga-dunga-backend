@@ -7,7 +7,7 @@ import { getServerSettings } from '../settings/settings.service';
  *
  * The lobby leaderboard reaches up to the league's highest COMPLETED phase
  * (GET /leagues/phases/current, leaderboardPhase) and reads the
- * `playerStatsPhaseN` collections for phases 1..N. Phase automation marks the
+ * `leaguePhaseStats` documents of the league for phases 1..N. Phase automation marks the
  * phase COMPLETED before running its actions; this makes sure of it. Whether the
  * lobby shows the leaderboard is the authored settings' lobby.showLeaderboard,
  * which this does not change.

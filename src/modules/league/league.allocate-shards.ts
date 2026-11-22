@@ -1,7 +1,7 @@
-import mongoose from 'mongoose';
 import logger from '../logger/logger';
 import Score from '../score/score.model';
 import Event from '../event/event.model';
+import LeaguePhaseStats from './league-phase-stats.model';
 import { getLeagueBySlug } from './league.service';
 import { asMap } from '../utils';
 
@@ -62,26 +62,16 @@ export async function allocateShards(
   const emberScores = await Score.find({ slug: league.slug, key: emberKey }).exec();
   const emberMap = new Map(emberScores.map((s) => [s.player, s.value]));
 
-  // Get competitive run counts from the latest phase stats
-  const db = mongoose.connection.db;
-  if (!db) {
-    logger.error('[allocate-shards] No database connection');
-    return;
-  }
-
-  // Sum comp runs across all completed phases
-  const completedPhases = league.phases?.filter((p) => p.phase < phaseNumber) || [];
+  // Sum runs across all completed phases
+  const completedPhaseNumbers = (league.phases || []).filter((p) => p.phase < phaseNumber).map((p) => p.phase);
   const compRunsMap = new Map<string, number>();
 
-  for (const phase of completedPhases) {
-    const collection = db.collection(`playerStatsPhase${phase.phase}`);
-    const stats = await collection.find({}).toArray();
-    for (const stat of stats) {
-      const player = stat['player'] as string;
-      const compTotal = (stat['stats'] as any)?.competitive?.total || 0;
-      const existing = compRunsMap.get(player) || 0;
-      compRunsMap.set(player, existing + compTotal);
-    }
+  const stats = await LeaguePhaseStats.find({
+    leagueSlug: league.slug,
+    phase: { $in: completedPhaseNumbers },
+  }).exec();
+  for (const stat of stats) {
+    compRunsMap.set(stat.player, (compRunsMap.get(stat.player) || 0) + (stat.stats?.total || 0));
   }
 
   // Build player data for all players who have shards (excluding ignored players)
