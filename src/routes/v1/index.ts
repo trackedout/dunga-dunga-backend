@@ -12,6 +12,7 @@ import instanceRoute from './instance.route';
 import partyRoute from './party.route';
 import leagueRoute from './league.route';
 import worldRoute from './world.route';
+import settingsRoute from './settings.route';
 import config from '../../config/config';
 
 const router = express.Router();
@@ -69,6 +70,10 @@ const defaultIRoute: IRoute[] = [
   {
     path: '/worlds',
     route: worldRoute,
+  },
+  {
+    path: '/settings',
+    route: settingsRoute,
   },
 ];
 
