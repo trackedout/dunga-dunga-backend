@@ -32,7 +32,7 @@ export const getCards = catchAsync(async (req: Request, res: Response) => {
   res.send(result);
 });
 
-export async function getSelectedDeck(playerName: String, deckType: String) {
+export async function getSelectedDeck(playerName: string, deckType: string) {
   const player = await Player.findOne({
     playerName,
   }).exec();

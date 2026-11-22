@@ -1,11 +1,12 @@
 import Player from '../event/player.model';
+import { QueueStates } from '../event/player.interfaces';
 import DungeonInstance from '../event/instance.model';
 import Config from '../config/config.model';
 import Claim from '../claim/claim.model';
 
 export const getOverview = async () => {
   const [players, dungeons, dungeonTypeConfigs] = await Promise.all([
-    Player.find({ lastSeen: { $gte: new Date(Date.now() - 5 * 60 * 1000) }, playerName: { $ne: 'TangoCam' }, state: { $ne: 'somewhere-else' } })
+    Player.find({ lastSeen: { $gte: new Date(Date.now() - 5 * 60 * 1000) }, playerName: { $ne: 'TangoCam' }, state: { $ne: QueueStates.SOMEWHERE_ELSE } })
       .sort({ lastSeen: -1 })
       .lean(),
     DungeonInstance.find({}).sort({ name: 1 }).lean(),
@@ -34,7 +35,7 @@ export const getOverview = async () => {
   const assignedClaimIds = new Set(dungeonClaimIds);
   const pendingPlayers = await Player.find({
     activeClaimId: { $exists: true, $nin: ['', null, ...Array.from(assignedClaimIds)] },
-    state: { $in: ['in-queue', 'in-transit-to-dungeon'] },
+    state: { $in: [QueueStates.IN_QUEUE, QueueStates.IN_TRANSIT_TO_DUNGEON] },
     lastSeen: { $gte: new Date(Date.now() - 5 * 60 * 1000) },
     playerName: { $ne: 'TangoCam' },
   }).lean();

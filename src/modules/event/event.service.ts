@@ -659,7 +659,7 @@ async function createDungeonInstanceRecordIfMissing(eventBody: NewCreatedEvent) 
   }
 }
 
-async function deleteDungeons(name: String, ip: String, existingInstanceId: Types.ObjectId | null = null) {
+async function deleteDungeons(name: string, ip: string, existingInstanceId: Types.ObjectId | null = null) {
   logger.debug(`Deleting dungeons based on query: { name=${name}, ip=${ip}, _id=${existingInstanceId} }`);
   const existingInstances = await DungeonInstance.find({
     $or: [
