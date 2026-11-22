@@ -17,6 +17,7 @@ import statsRoute from './routes/v1/stats.route';
 import phasesRoute from './routes/v1/phases.route';
 import { feedController } from './modules/feed';
 import { leagueController } from './modules/league';
+import { catalogController } from './modules/catalog';
 import { eventController } from './modules/event';
 import { scoreController } from './modules/score';
 
@@ -66,6 +67,7 @@ app.use('/ember/card-stats', cardStatsRoute);
 app.use('/ember/stats', statsRoute);
 app.use('/ember/phases', phasesRoute);
 app.get('/ember/leagues', leagueController.getPublicLeagues);
+app.get('/ember/catalog/:slug', catalogController.getCatalogBySlug);
 app.get('/ember/events/names', eventController.getEventNames);
 app.get('/ember/scoreboards/names', scoreController.getScoreboardNames);
 

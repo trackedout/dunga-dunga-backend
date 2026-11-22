@@ -13,6 +13,7 @@ import partyRoute from './party.route';
 import leagueRoute from './league.route';
 import worldRoute from './world.route';
 import settingsRoute from './settings.route';
+import catalogRoute from './catalog.route';
 import config from '../../config/config';
 
 const router = express.Router();
@@ -74,6 +75,10 @@ const defaultIRoute: IRoute[] = [
   {
     path: '/settings',
     route: settingsRoute,
+  },
+  {
+    path: '/catalog',
+    route: catalogRoute,
   },
 ];
 

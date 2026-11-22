@@ -672,6 +672,224 @@ components:
               type: string
               description: The league whose phases the website's phase filters cover
 
+    Catalog:
+      type: object
+      description: The resolved cards, artifacts, items and lobby of one league, authored in the specs repo. The slug is the league's
+      required:
+        - slug
+        - cards
+        - artifacts
+        - items
+        - lobby
+      properties:
+        slug:
+          type: string
+        cards:
+          type: object
+          description: Cards keyed `<namespace>:<KEY>`, with the league's overrides applied
+          additionalProperties:
+            $ref: '#/components/schemas/CatalogCard'
+        artifacts:
+          type: object
+          description: Artifacts keyed `<namespace>:<KEY>`
+          additionalProperties:
+            $ref: '#/components/schemas/CatalogArtifact'
+        items:
+          type: object
+          description: Items keyed `<namespace>:<KEY>`, each with the facets it has
+          additionalProperties:
+            $ref: '#/components/schemas/CatalogItem'
+        lobby:
+          type: array
+          description: The items the lobby vends for the league
+          items:
+            $ref: '#/components/schemas/CatalogLobbyEntry'
+
+    CatalogCard:
+      type: object
+      required: [shorthand, id, maxCopies, tag, name, lore, emberValue, tracking]
+      properties:
+        unicode:
+          type: string
+        shorthand:
+          type: string
+        id:
+          type: string
+          description: The Minecraft item id
+        maxCopies:
+          type: integer
+        tag:
+          type: object
+          description: Free-form NBT
+        name:
+          type: string
+        lore:
+          type: array
+          items:
+            type: string
+        emberValue:
+          type: number
+          nullable: true
+        ethereal:
+          type: boolean
+        tracking:
+          type: object
+          required: [played]
+          properties:
+            played:
+              type: string
+              description: The scoreboard counting plays
+            bought:
+              type: string
+              description: The scoreboard counting purchases, absent for cards that cannot be bought
+
+    CatalogArtifact:
+      type: object
+      required: [id, emberValue, tag, tracking]
+      properties:
+        id:
+          type: string
+        emberValue:
+          type: number
+        tag:
+          type: object
+          description: Free-form NBT
+        tracking:
+          type: object
+          required: [scoreboard]
+          properties:
+            scoreboard:
+              type: string
+              description: The scoreboard counting artifakes
+
+    CatalogItem:
+      type: object
+      properties:
+        tracking:
+          type: object
+          description: Either `scoreboard` (with an optional `startingAmount`) or `earned` and `spent`
+          properties:
+            scoreboard:
+              type: string
+            startingAmount:
+              type: integer
+            earned:
+              type: string
+            spent:
+              type: string
+        dungeon:
+          type: object
+          description: The physical item in the dungeon
+          required: [id, tag]
+          properties:
+            legacyKey:
+              type: string
+            id:
+              type: string
+            tag:
+              type: object
+              description: Free-form NBT
+        lobby:
+          type: object
+          description: How the lobby builds and recognises the item
+          required: [name, colour, material, customModelData, tradeId]
+          properties:
+            name:
+              type: string
+            colour:
+              type: string
+              description: '#rrggbb'
+            material:
+              type: string
+              description: A Bukkit Material
+            customModelData:
+              type: integer
+            tradeId:
+              type: string
+              description: The `tradeId` NBT tag the lobby recognises the item by
+            takeIntoDungeon:
+              type: boolean
+              description: Players can carry the item into the dungeon. Absent otherwise
+            returnedOnWin:
+              type: boolean
+              description: The item goes back to the deck on a win. Absent otherwise
+            potion:
+              type: object
+              required: [type, extended, upgraded]
+              properties:
+                type:
+                  type: string
+                  description: A Bukkit PotionType
+                extended:
+                  type: boolean
+                upgraded:
+                  type: boolean
+
+    CatalogLobbyEntry:
+      type: object
+      required: [material, name, colour, count, action]
+      properties:
+        item:
+          type: string
+          description: The catalog item (`<namespace>:<KEY>`) the look came from, when the entry referred to one
+        material:
+          type: string
+          description: A Bukkit Material
+        name:
+          type: string
+        colour:
+          type: string
+          description: '#rrggbb'
+        customModelData:
+          type: integer
+        lore:
+          type: array
+          items:
+            type: string
+        count:
+          description: A whole number, or an object `{scoreboard}` for the value of one of the player's scoreboards
+        action:
+          $ref: '#/components/schemas/CatalogLobbyAction'
+
+    CatalogLobbyAction:
+      type: object
+      description: What using the item does. `open-deck` opens the player's deck, `queue` joins the queue for the league, `show-collection` opens a view of the league's catalog entries of one kind
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [open-deck, queue, show-collection]
+        playerColour:
+          type: string
+          enum: [shulker-style]
+          description: open-deck only. The player's shulker-style config overrides the material
+        title:
+          type: string
+          description: show-collection only. May contain the runtime placeholder `{owner}`
+        kind:
+          type: string
+          enum: [card, artifact, item]
+        sortBy:
+          type: string
+          description: A field of the entries of that kind
+        rows:
+          type: integer
+        missing:
+          type: object
+          description: show-collection only. Shown for entries the player does not have
+          required: [name]
+          properties:
+            name:
+              type: string
+            material:
+              type: string
+            obfuscated:
+              type: boolean
+            lore:
+              type: array
+              items:
+                type: string
+
     LeaguePhase:
       type: object
       properties:

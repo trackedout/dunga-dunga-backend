@@ -106,6 +106,7 @@ Season 2 started `2026-03-15T00:00:00Z`. Before this date, card events used full
 
 - A league's `phases` are its authored schedule; the state of each phase (`ACTIVE`/`COMPLETED`/`NOT_STARTED`) is runtime data in `leaguePhaseStates`, advanced by `league.phase-automation.ts`. `GET /v1/leagues/:slug/phases` merges the two; `GET /v1/leagues/phases/current` picks the scored league with an active phase, else the one whose schedule ended last (the lobby leaderboard reads it). The old `comp-season` and `phase-N` configs are gone
 - `GET/POST /v1/settings` holds network-wide settings authored in the leagues repo (`src/settings/server.ts`, slug `server`): `defaultRunMode`, `lobby` (`world`, `showLeaderboard`, `showTots`) and `leagues` (`practice`, `hardcore`, `advancements`, `shopRewriteCompetitive`, `phaseFilter`; the website no longer reads `phaseFilter`, its phase filters name their league with `league=<slug>`). Read them with `getServerSettings()`, never hardcode those slugs
+- `GET /v1/catalog`, `GET /v1/catalog/:slug` and `POST /v1/catalog` (upsert, replaces the document) hold one resolved catalog per league, authored in the specs repo (`out/catalog/<league-slug>.json`): `cards`, `artifacts` and `items` keyed `<namespace>:<KEY>` plus the league's `lobby` list (actions `open-deck`, `queue`, `show-collection`). The league must exist and the lobby shapes are validated; NBT `tag`s are stored as they come. The internal API accepts bodies up to 1mb for these documents
 - On-demand sandboxes are only for worlds with restic storage; `s3-zip` worlds get a 409
 - A `draft` league can be queued and its deck seeded (`joined-queue`, `draft-league-selected`) only by players listed in its world's `builders` (case-insensitive player names); everyone else gets a 412. There is no global draft permission
 
@@ -113,6 +114,7 @@ Season 2 started `2026-03-15T00:00:00Z`. Before this date, card events used full
 
 `src/app-public.ts` is a separate Express app exposed to the open internet. Currently serves:
 - `GET /ember/feed` — paginated run feed (supports `hasEvent` multi-filter). `runType` and `runInfo.runType` are the run's league slug (`metadata.slug`, null before slugs existed). Filters: `runType` is a league slug, a world slug (one season) or p/c/h; `phase` needs `league=<slug>` (the phase's window in that league's schedule)
+- `GET /ember/catalog/:slug` — a league's resolved catalog (cards, artifacts, items, lobby), read-only
 - `GET /ember/leagues` — every league (all states) with `slug`, `displayName`, `display`, `state`, `world`, `phases`; the website's badge and season data
 - `GET /v1/runs/:runId` — full run detail
 - `GET /v1/players/:name` — player scores + recent run stats + nemesis

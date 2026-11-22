@@ -22,8 +22,8 @@ app.use(helmet());
 app.use(cors());
 app.options('/{*path}', cors());
 
-// parse json request body
-app.use(express.json());
+// parse json request body. A league's catalog document is about 100kb, the default limit
+app.use(express.json({ limit: '1mb' }));
 
 // parse urlencoded request body
 app.use(express.urlencoded({ extended: true }));
