@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import toJSON from '../toJSON/toJSON';
 import { IWorldDoc, IWorldModel } from './world.interfaces';
 import { logger } from '../logger';
-import { worldAssetSchema, worldMinecraftSchema, worldResourcePackSchema } from './world.schemas';
+import { worldAssetSchema, worldMinecraftSchema, worldResourcePackSchema, worldResourcesSchema } from './world.schemas';
 
 const storageSchema = new mongoose.Schema(
   {
@@ -62,6 +62,7 @@ const worldSchema = new mongoose.Schema<IWorldDoc, IWorldModel>(
     minecraft: { type: worldMinecraftSchema, required: true },
     datapacks: { type: [worldAssetSchema], required: true, default: undefined },
     mods: { type: [worldAssetSchema], required: true, default: undefined },
+    resources: { type: worldResourcesSchema, required: true, default: undefined },
     resourcePack: { type: worldResourcePackSchema, required: true, default: undefined },
   },
   {

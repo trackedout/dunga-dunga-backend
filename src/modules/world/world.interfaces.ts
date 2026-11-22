@@ -28,8 +28,26 @@ export interface IWorldMinecraft {
   protocol: number;
 }
 
-// A downloadable release asset (datapack zip or mod jar), every field explicit
-export interface IWorldAsset {
+// A mod jar or datapack zip installed at container start. `source` decides the other fields
+
+// Pinned to one Modrinth version, downloaded from the CDN url and verified against the sha512
+export interface IWorldModrinthAsset {
+  source: 'modrinth';
+  // Modrinth project id and version id
+  project: string;
+  versionId: string;
+  // File name the asset is saved as
+  file: string;
+  // Pinned https://cdn.modrinth.com/ url of the file
+  url: string;
+  // Hex sha512 of the file
+  sha512: string;
+  enabled: boolean;
+}
+
+// A GitHub release asset
+export interface IWorldGithubAsset {
+  source: 'github';
   // GitHub repo in "owner/name" form, e.g. "trackedout/Brilliance"
   repo: string;
   // Release asset filename to download, e.g. "brilliance-datapack.zip"
@@ -40,6 +58,13 @@ export interface IWorldAsset {
   // Whether the download sends the GITHUB_TOKEN auth header
   authenticated: boolean;
 }
+
+export type IWorldAsset = IWorldModrinthAsset | IWorldGithubAsset;
+
+// The resource bundle the dungeon-family servers unpack into /config, /packs and
+// /lists: a zip key relative to the backups bucket of the cluster, or only
+// `none: true` for a world without a bundle
+export type IWorldResources = { zip: string; none?: never } | { none: true; zip?: never };
 
 // Either all four fields, or only `none: true` for a world without a resource pack
 export type IWorldResourcePack =
@@ -73,6 +98,8 @@ export interface IWorld {
   // Mods installed on this world's servers (agronet is just one entry). [] is an
   // explicit "none"
   mods: IWorldAsset[];
+  // Config, datapacks and lists bundle. { none: true } is an explicit "no bundle"
+  resources: IWorldResources;
   // { none: true } is an explicit "this world has no resource pack"
   resourcePack: IWorldResourcePack;
 }
@@ -96,5 +123,6 @@ export interface IServerSpec {
   minecraft: IWorldMinecraft;
   datapacks: IWorldAsset[];
   mods: IWorldAsset[];
+  resources: IWorldResources;
   resourcePack: IWorldResourcePack;
 }

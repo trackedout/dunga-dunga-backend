@@ -45,7 +45,7 @@ export const getAllWorlds = async (): Promise<IWorldDoc[]> => {
 // dungeon type and the storage under the names the entrypoints expect. Values are
 // passed through as stored, never filled in
 export const toServerSpec = (world: IWorldDoc): IServerSpec => {
-  const { slug, storage, claimFilters, minecraft, datapacks, mods, resourcePack } = world.toJSON();
+  const { slug, storage, claimFilters, minecraft, datapacks, mods, resources, resourcePack } = world.toJSON();
   return {
     dungeonType: slug,
     claimFilters,
@@ -54,6 +54,7 @@ export const toServerSpec = (world: IWorldDoc): IServerSpec => {
     minecraft,
     datapacks,
     mods,
+    resources,
     resourcePack,
   };
 };

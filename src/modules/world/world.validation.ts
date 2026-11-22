@@ -8,13 +8,42 @@ export const getWorldBySlug = {
 
 // Every field a server needs to boot is required. "None" is explicit: {} for
 // claimFilters, [] for datapacks and mods, { none: true } for resourcePack
-const asset = Joi.object().keys({
+const enabled = Joi.boolean().required();
+
+const githubAsset = Joi.object().keys({
+  source: Joi.string().valid('github').required(),
   repo: Joi.string().required(),
   asset: Joi.string().required(),
   version: Joi.string().required(),
-  enabled: Joi.boolean().required(),
+  enabled,
   authenticated: Joi.boolean().required(),
 });
+
+const MODRINTH_CDN = /^https:\/\/cdn\.modrinth\.com\//;
+
+const modrinthAsset = Joi.object().keys({
+  source: Joi.string().valid('modrinth').required(),
+  project: Joi.string().required(),
+  versionId: Joi.string().required(),
+  // A bare file name: the installer saves the asset under it
+  file: Joi.string().pattern(/^[^/]+$/).required(),
+  url: Joi.string().pattern(MODRINTH_CDN).required(),
+  sha512: Joi.string().pattern(/^[0-9a-f]{128}$/).required(),
+  enabled,
+});
+
+const asset = Joi.alternatives().conditional(Joi.object({ source: Joi.valid('modrinth') }).unknown(), {
+  then: modrinthAsset,
+  otherwise: githubAsset,
+});
+
+// A bundle key relative to the backups bucket, or { none: true } for no bundle
+const resources = Joi.alternatives()
+  .try(
+    Joi.object().keys({ zip: Joi.string().pattern(/^resources\/[a-z0-9-]+-\d{8}-[0-9a-f]+\.zip$/).required() }),
+    Joi.object().keys({ none: Joi.boolean().valid(true).required() })
+  )
+  .required();
 
 const storage = Joi.object()
   .keys({
@@ -70,6 +99,7 @@ export const upsertWorld = {
     minecraft,
     datapacks: Joi.array().items(asset).required(),
     mods: Joi.array().items(asset).required(),
+    resources,
     resourcePack,
   }),
 };

@@ -42,13 +42,46 @@ export const worldMinecraftSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// The fields of one source are required when `source` is that one and not allowed
+// otherwise (Joi rejects stray fields, the schema keeps them out of the document)
+const requiredFor = (source: 'github' | 'modrinth') => [
+  function (this: { source?: string }) {
+    return this.source === source;
+  },
+  `required when the asset source is ${source}`,
+] as [() => boolean, string];
+
 export const worldAssetSchema = new mongoose.Schema(
   {
-    repo: { type: String, required: true },
-    asset: { type: String, required: true },
-    version: { type: String, required: true },
+    source: { type: String, enum: ['github', 'modrinth'], required: true },
     enabled: { type: Boolean, required: true },
-    authenticated: { type: Boolean, required: true },
+    repo: { type: String, required: requiredFor('github') },
+    asset: { type: String, required: requiredFor('github') },
+    version: { type: String, required: requiredFor('github') },
+    authenticated: { type: Boolean, required: requiredFor('github') },
+    project: { type: String, required: requiredFor('modrinth') },
+    versionId: { type: String, required: requiredFor('modrinth') },
+    file: { type: String, required: requiredFor('modrinth') },
+    url: { type: String, required: requiredFor('modrinth') },
+    sha512: { type: String, required: requiredFor('modrinth') },
+  },
+  { _id: false }
+);
+
+export const worldResourcesSchema = new mongoose.Schema(
+  {
+    zip: {
+      type: String,
+      required: [function (this: { none?: boolean }) { return !this.none; }, 'resources needs a zip, or only none: true for none'],
+    },
+    none: {
+      type: Boolean,
+      enum: [true],
+      validate: {
+        validator(this: { zip?: string }) { return !this.zip; },
+        message: 'resources with none: true takes no zip',
+      },
+    },
   },
   { _id: false }
 );
