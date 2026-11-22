@@ -102,6 +102,12 @@ On `claims`:
 
 Season 2 started `2026-03-15T00:00:00Z`. Before this date, card events used full names (e.g. `card-played-stumble`) instead of shorthands (`card-played-STU`). The `cardStats` service normalizes these via `CARD_NAME_TO_SHORTHAND`. The `killers` and `card-stats` endpoints accept a `since` ISO date param; the frontend defaults to the Season 2 start date.
 
+## Leagues, phases and settings
+
+- A league's `phases` are its authored schedule; the state of each phase (`ACTIVE`/`COMPLETED`/`NOT_STARTED`) is runtime data in `leaguePhaseStates`, advanced by `league.phase-automation.ts`. `GET /v1/leagues/:slug/phases` merges the two; `GET /v1/leagues/phases/current` picks the scored league with an active phase, else the one whose schedule ended last (the lobby leaderboard reads it). The old `comp-season` and `phase-N` configs are gone
+- `GET/POST /v1/settings` holds network-wide settings authored in the leagues repo (`src/settings/server.ts`, slug `server`): `defaultRunMode`, `lobby` (`world`, `showLeaderboard`, `showTots`) and `leagues` (`practice`, `hardcore`, `advancements`, `shopRewriteCompetitive`, `phaseFilter`). Read them with `getServerSettings()`, never hardcode those slugs
+- On-demand sandboxes are only for worlds with restic storage; `s3-zip` worlds get a 409
+
 ## Public API (`app-public.ts`)
 
 `src/app-public.ts` is a separate Express app exposed to the open internet. Currently serves:
