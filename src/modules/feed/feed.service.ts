@@ -72,8 +72,11 @@ export async function getFeed(options: FeedOptions = {}): Promise<FeedResult> {
 
   const promise = _fetchFeed(options, cacheKey);
   feedInflight.set(cacheKey, promise);
-  promise.finally(() => feedInflight.delete(cacheKey));
-  return promise;
+  try {
+    return await promise;
+  } finally {
+    feedInflight.delete(cacheKey);
+  }
 }
 
 async function _fetchFeed(options: FeedOptions, cacheKey: string): Promise<FeedResult> {
