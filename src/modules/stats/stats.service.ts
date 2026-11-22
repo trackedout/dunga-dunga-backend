@@ -1,5 +1,5 @@
 import Event from '../event/event.model';
-import { getPhaseWindow, PHASE_FILTER_LEAGUE } from '../league/league.phases';
+import { getPhaseFilter } from '../league/league.phases';
 import { slugFilterForRunType } from '../league/league.service';
 
 const cache = new Map<string, { data: unknown; ts: number }>();
@@ -16,10 +16,10 @@ export const getStats = async (runType?: string, since?: string, until?: string,
   };
 
   if (phase != null) {
-    // The phase's window in the season 2 competitive schedule, competitive runs only
-    const window = await getPhaseWindow(PHASE_FILTER_LEAGUE, phase);
+    // The phase's window in the phase filter league's schedule, that league's runs only
+    const { leagueSlug, window } = await getPhaseFilter(phase);
     if (window) match['createdAt'] = { $gte: window.start, $lte: window.end };
-    match['metadata.slug'] = PHASE_FILTER_LEAGUE;
+    match['metadata.slug'] = leagueSlug;
   } else {
     if (runType) {
       match['metadata.slug'] = await slugFilterForRunType(runType);

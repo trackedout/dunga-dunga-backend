@@ -1,5 +1,5 @@
 import Claim from '../claim/claim.model';
-import { getPhaseWindow, PHASE_FILTER_LEAGUE } from '../league/league.phases';
+import { getPhaseFilter } from '../league/league.phases';
 import Event from '../event/event.model';
 import { slugFilterForRunType } from '../league/league.service';
 
@@ -85,11 +85,11 @@ async function _fetchFeed(options: FeedOptions, cacheKey: string): Promise<FeedR
   };
   if (options.player) matchStage['player'] = { $regex: options.player, $options: 'i' };
 
-  // Phase filter: the phase's window in the season 2 competitive schedule, competitive runs only
+  // Phase filter: the phase's window in the phase filter league's schedule, that league's runs only
   if (options.phase != null) {
-    const window = await getPhaseWindow(PHASE_FILTER_LEAGUE, options.phase);
+    const { leagueSlug, window } = await getPhaseFilter(options.phase);
     if (window) matchStage['createdAt'] = { ...((matchStage['createdAt'] as object) ?? {}), $gte: window.start, $lte: window.end };
-    matchStage['metadata.slug'] = PHASE_FILTER_LEAGUE;
+    matchStage['metadata.slug'] = leagueSlug;
   } else if (options.runType) {
     // Accept both short codes and full names; normalise to the canonical slug.
     matchStage['metadata.slug'] = await slugFilterForRunType(options.runType);

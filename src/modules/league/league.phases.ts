@@ -2,9 +2,7 @@ import League from './league.model';
 import LeaguePhaseState from './league-phase.model';
 import { ILeagueDoc } from './league.interfaces';
 import { PhaseState } from './league-phase.interfaces';
-
-// The league whose phases the website's phase filters (feed, stats) cover
-export const PHASE_FILTER_LEAGUE = 'do2-s2-comp';
+import { getServerSettings } from '../settings/settings.service';
 
 export interface ILeaguePhase {
   phase: number;
@@ -61,9 +59,17 @@ export const getCurrentCompetitiveLeaguePhases = async (): Promise<ILeaguePhases
   return byLatestEnd.find((c) => c.activePhase !== null) ?? byLatestEnd[0] ?? null;
 };
 
-// The authored start and end of one phase of a league, null when it has no such phase
-export const getPhaseWindow = async (leagueSlug: string, phase: number): Promise<{ start: Date; end: Date } | null> => {
+export interface IPhaseFilter {
+  leagueSlug: string;
+  // The phase's authored start and end, null when the league has no such phase
+  window: { start: Date; end: Date } | null;
+}
+
+// A website phase filter (feed, stats) covers one phase of the league named by the
+// settings' leagues.phaseFilter
+export const getPhaseFilter = async (phase: number): Promise<IPhaseFilter> => {
+  const leagueSlug = (await getServerSettings()).leagues.phaseFilter;
   const league = await League.findOne({ slug: leagueSlug }, { phases: 1 }).lean().exec();
   const schedule = league?.phases?.find((p) => p.phase === phase);
-  return schedule ? { start: new Date(schedule.start), end: new Date(schedule.end) } : null;
+  return { leagueSlug, window: schedule ? { start: new Date(schedule.start), end: new Date(schedule.end) } : null };
 };
