@@ -3,6 +3,9 @@ import LeaguePhaseState from './league-phase.model';
 import { ILeagueDoc } from './league.interfaces';
 import { PhaseState } from './league-phase.interfaces';
 
+// The league whose phases the website's phase filters (feed, stats) cover
+export const PHASE_FILTER_LEAGUE = 'do2-s2-comp';
+
 export interface ILeaguePhase {
   phase: number;
   start: string;
@@ -56,4 +59,11 @@ export const getCurrentCompetitiveLeaguePhases = async (): Promise<ILeaguePhases
   const candidates = await Promise.all(leagues.map(getLeaguePhases));
   const byLatestEnd = candidates.sort((a, b) => lastEnd(b) - lastEnd(a));
   return byLatestEnd.find((c) => c.activePhase !== null) ?? byLatestEnd[0] ?? null;
+};
+
+// The authored start and end of one phase of a league, null when it has no such phase
+export const getPhaseWindow = async (leagueSlug: string, phase: number): Promise<{ start: Date; end: Date } | null> => {
+  const league = await League.findOne({ slug: leagueSlug }, { phases: 1 }).lean().exec();
+  const schedule = league?.phases?.find((p) => p.phase === phase);
+  return schedule ? { start: new Date(schedule.start), end: new Date(schedule.end) } : null;
 };

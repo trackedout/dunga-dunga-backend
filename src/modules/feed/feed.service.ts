@@ -1,5 +1,5 @@
 import Claim from '../claim/claim.model';
-import Config from '../config/config.model';
+import { getPhaseWindow, PHASE_FILTER_LEAGUE } from '../league/league.phases';
 import Event from '../event/event.model';
 import { slugFilterForRunType } from '../league/league.service';
 
@@ -85,16 +85,11 @@ async function _fetchFeed(options: FeedOptions, cacheKey: string): Promise<FeedR
   };
   if (options.player) matchStage['player'] = { $regex: options.player, $options: 'i' };
 
-  // Phase filter: look up start/end times from configs and force competitive run type
+  // Phase filter: the phase's window in the season 2 competitive schedule, competitive runs only
   if (options.phase != null) {
-    const entity = `phase-${options.phase}`;
-    const phaseDocs = await Config.find({ entity, key: { $in: ['start-time', 'end-time'] } }).lean();
-    const startDoc = phaseDocs.find((d) => d.key === 'start-time');
-    const endDoc = phaseDocs.find((d) => d.key === 'end-time');
-    if (startDoc) matchStage['createdAt'] = { ...((matchStage['createdAt'] as object) ?? {}), $gte: new Date(startDoc.value) };
-    if (endDoc) matchStage['createdAt'] = { ...((matchStage['createdAt'] as object) ?? {}), $lte: new Date(endDoc.value) };
-    // Phase filter always restricts to competitive (do2-s2-comp) runs
-    matchStage['metadata.slug'] = 'do2-s2-comp';
+    const window = await getPhaseWindow(PHASE_FILTER_LEAGUE, options.phase);
+    if (window) matchStage['createdAt'] = { ...((matchStage['createdAt'] as object) ?? {}), $gte: window.start, $lte: window.end };
+    matchStage['metadata.slug'] = PHASE_FILTER_LEAGUE;
   } else if (options.runType) {
     // Accept both short codes and full names; normalise to the canonical slug.
     matchStage['metadata.slug'] = await slugFilterForRunType(options.runType);
