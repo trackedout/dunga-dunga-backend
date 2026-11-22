@@ -58,6 +58,12 @@ export const toServerSpec = (world: IWorldDoc): IServerSpec => {
   };
 };
 
+// Minecraft player names are case-insensitive
+export const isBuilder = (world: IWorldDoc, playerName: string): boolean => {
+  const name = playerName.toLowerCase();
+  return (world.builders ?? []).some((builder) => builder.toLowerCase() === name);
+};
+
 // Owners of the leagues playing the world, then the world's own builders, without duplicates
 export const getBuilderNames = async (world: IWorldDoc): Promise<string[]> => {
   const leagues = await League.find({ world: world.slug }).select({ owner: 1 }).lean().exec();

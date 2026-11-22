@@ -25,6 +25,7 @@ import { sendBugReportToDiscord } from './discordBugReporter';
 import { executeLeagueEventHandlers } from '../league/league.event-handler';
 import { invalidateClaimAndNotify, tryMovePlayerToDungeon } from '../../worker';
 import { Config } from '../config';
+import { getWorldBySlug, isBuilder } from '../world/world.service';
 import { getServerSettings, SERVER_SETTINGS_SLUG } from '../settings/settings.service';
 import { Lock } from '../lock';
 import Party from '../party/party.model';
@@ -184,8 +185,17 @@ async function createPlayerRecordIfMissing(eventBody: NewCreatedEvent) {
   await ensureConfigIsSeeded(eventBody.player, 'filter-mode-slug', defaultRunMode); // run-mode
 }
 
-// Staff with the draft permission pick a draft league as their run mode. Citadel
-// checks the permission; the backend only seeds what the player needs to use it
+// A draft league is playable only by the builders of its world. A draft whose
+// world is missing or does not exist has no builders, so nobody can play it
+async function assertPlayerCanPlayDraft(league: ILeagueDoc, playerName: string) {
+  const world = league.world ? await getWorldBySlug(league.world) : null;
+  if (!world || !isBuilder(world, playerName)) {
+    throw new ApiError(httpStatus.PRECONDITION_FAILED, `'${league.displayName ?? league.slug}' has not been released yet and cannot be played`);
+  }
+}
+
+// Builders of a draft league's world pick it as their run mode. The backend
+// checks that they are builders and seeds what they need to use it
 async function seedDraftLeague(eventBody: NewCreatedEvent) {
   const slug = getEventMetadata(eventBody).get('slug');
   if (!slug) {
@@ -199,6 +209,7 @@ async function seedDraftLeague(eventBody: NewCreatedEvent) {
     throw new ApiError(httpStatus.PRECONDITION_FAILED, `League '${slug}' is ${league.state}, not a draft, only draft leagues are seeded on selection`);
   }
 
+  await assertPlayerCanPlayDraft(league, eventBody.player);
   await ensureDeckIsSeeded(eventBody.player, league);
   await ensureShardsAreSeeded(eventBody.player, league);
 }
@@ -750,17 +761,13 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
 
   // Play is gated on league state: players can select and view an old season's
   // deck (the lobby cache serves all leagues), but only ACTIVE leagues can be
-  // queued into. A draft is playable only when Citadel marks the event, which it
-  // does for players holding the draft permission.
+  // queued into. A draft is playable only by the builders of its world.
   const leagueName = requestedLeague.displayName ?? requestedLeague.slug;
-  const allowDraft = metadata.get('allow-draft') === 'true';
   switch (requestedLeague.state) {
     case 'active':
       break;
     case 'draft':
-      if (!allowDraft) {
-        throw new ApiError(httpStatus.PRECONDITION_FAILED, `'${leagueName}' has not been released yet and cannot be played`);
-      }
+      await assertPlayerCanPlayDraft(requestedLeague, eventBody.player);
       break;
     case 'completed':
     case 'archived':
