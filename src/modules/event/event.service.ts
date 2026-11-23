@@ -1109,16 +1109,19 @@ async function performTrade(eventBody: NewCreatedEvent) {
     // Fail before the queue cost is taken if the player's party cannot queue
     await getPartyReadyToQueue(playerName, league.slug);
 
-    const activeDeckId = league.slug;
-    const cardCount = await Card.countDocuments({
-      player: playerName,
-      deckType: league.slug,
-      hiddenInDecks: { $ne: activeDeckId },
-    }).exec();
+    // Only a league that plays cards needs a deck to queue with
+    if (leagueHasDeck(league)) {
+      const activeDeckId = league.slug;
+      const cardCount = await Card.countDocuments({
+        player: playerName,
+        deckType: league.slug,
+        hiddenInDecks: { $ne: activeDeckId },
+      }).exec();
 
-    logger.info(`Player has ${cardCount} cards in Deck ${activeDeckId}`);
-    if (cardCount === 0) {
-      throw new ApiError(httpStatus.PRECONDITION_FAILED, `Deck ${activeDeckId} is empty`);
+      logger.info(`Player has ${cardCount} cards in Deck ${activeDeckId}`);
+      if (cardCount === 0) {
+        throw new ApiError(httpStatus.PRECONDITION_FAILED, `Deck ${activeDeckId} is empty`);
+      }
     }
 
     targetScoreboard = '';
