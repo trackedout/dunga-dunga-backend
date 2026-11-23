@@ -1,3 +1,4 @@
+import httpStatus from 'http-status';
 import League from './league.model';
 import LeaguePhaseState from './league-phase.model';
 import { ILeague, ILeagueDoc } from './league.interfaces';
@@ -6,6 +7,7 @@ import { BuildServer, IServerSpec } from '../world/world.interfaces';
 import * as worldService from '../world/world.service';
 import { ILeagueServer } from './league.interfaces';
 import logger from '../logger/logger';
+import ApiError from '../errors/ApiError';
 
 export const upsertLeague = async (league: ILeague): Promise<ILeagueDoc> => {
   const existing = await League.findOne({ slug: league.slug }).exec();
@@ -19,6 +21,15 @@ export const upsertLeague = async (league: ILeague): Promise<ILeagueDoc> => {
 
 export const getLeagueBySlug = async (slug: string): Promise<ILeagueDoc | null> => {
   return League.findOne({ slug }).exec();
+};
+
+// A draft league is playable only by the builders of its world. A draft whose
+// world is missing or does not exist has no builders, so nobody can play it
+export const assertPlayerCanPlayDraft = async (league: ILeagueDoc, playerName: string) => {
+  const world = league.world ? await worldService.getWorldBySlug(league.world) : null;
+  if (!world || !worldService.isBuilder(world, playerName)) {
+    throw new ApiError(httpStatus.PRECONDITION_FAILED, `'${league.displayName ?? league.slug}' has not been released yet and cannot be played`);
+  }
 };
 
 // Resolve a league from a run identifier. Post-migration the identifier is

@@ -7,7 +7,7 @@ import { IPartyDoc, PartyStates } from './party.interfaces';
 import { QueueStates } from '../event/player.interfaces';
 import { Claim } from '../claim';
 import { ClaimStates, IClaimDoc } from '../claim/claim.interfaces';
-import { getLeagueBySlug } from '../league/league.service';
+import { assertPlayerCanPlayDraft, getLeagueBySlug } from '../league/league.service';
 import { ILeagueDoc, ILeagueParty } from '../league/league.interfaces';
 import { logger } from '../logger';
 import { notifyPlayer } from '../task';
@@ -24,10 +24,15 @@ export const partyLimits = (league: ILeagueDoc | null): ILeagueParty => league?.
 
 const supportsParties = (league: ILeagueDoc) => partyLimits(league).maxPlayers > 1;
 
-async function getPartyLeague(slug: string): Promise<ILeagueDoc> {
+// A party plays an active league, or a draft its leader can play-test (a builder of its world)
+async function getPartyLeague(slug: string, leader: string): Promise<ILeagueDoc> {
   const league = await getLeagueBySlug(slug);
-  if (!league || league.state !== 'active') {
-    throw new ApiError(httpStatus.BAD_REQUEST, `League '${slug}' does not exist or is not active`);
+  if (!league || !['active', 'draft'].includes(league.state)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, `League '${slug}' does not exist or has ended`);
+  }
+
+  if (league.state === 'draft') {
+    await assertPlayerCanPlayDraft(league, leader);
   }
 
   if (!supportsParties(league)) {
@@ -38,7 +43,7 @@ async function getPartyLeague(slug: string): Promise<ILeagueDoc> {
 }
 
 export const createParty = async (leader: string, slug: string): Promise<IPartyDoc> => {
-  await getPartyLeague(slug);
+  await getPartyLeague(slug, leader);
 
   const player = await Players.findOne({ playerName: leader }).exec();
   if (!player) {
@@ -250,7 +255,7 @@ export const getPartyReadyToQueue = async (playerName: string, slug: string): Pr
     );
   }
 
-  const { minPlayers } = partyLimits(await getPartyLeague(slug));
+  const { minPlayers } = partyLimits(await getPartyLeague(slug, playerName));
   if (party.members.length < minPlayers) {
     throw new ApiError(httpStatus.PRECONDITION_FAILED, `Your party needs at least ${minPlayers} players, it has ${party.members.length}`);
   }

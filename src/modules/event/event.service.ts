@@ -17,7 +17,7 @@ import { ClaimFilters, ClaimStates, ClaimTypes, DungeonTypes } from '../claim/cl
 import { v4 as uuidv4 } from 'uuid';
 import { ClaimRelatedEvent, EventWithServer, notifyDiscord, notifyLobby, withClaimMetadata } from './discord';
 import { Score } from '../score';
-import { getLeagueBySlug, getActiveLeagues, getDungeonType, getServerSpec } from '../league/league.service';
+import { assertPlayerCanPlayDraft, getLeagueBySlug, getActiveLeagues, getDungeonType, getServerSpec } from '../league/league.service';
 import { isBuilders, isDungeon, isSandbox } from '../server';
 import { ISingleScoreboardItem, ILeagueDoc } from '../league/league.interfaces';
 import { getEventMetadata, getMapValue } from '../utils';
@@ -25,7 +25,6 @@ import { sendBugReportToDiscord } from './discordBugReporter';
 import { executeLeagueEventHandlers } from '../league/league.event-handler';
 import { invalidateClaimAndNotify, tryMovePlayerToDungeon } from '../../worker';
 import { Config } from '../config';
-import { getWorldBySlug, isBuilder } from '../world/world.service';
 import { getServerSettings, SERVER_SETTINGS_SLUG } from '../settings/settings.service';
 import { Lock } from '../lock';
 import Party from '../party/party.model';
@@ -183,15 +182,6 @@ async function createPlayerRecordIfMissing(eventBody: NewCreatedEvent) {
     throw new ApiError(httpStatus.SERVICE_UNAVAILABLE, `Settings '${SERVER_SETTINGS_SLUG}' have no defaultRunMode, cannot seed the run mode`);
   }
   await ensureConfigIsSeeded(eventBody.player, 'filter-mode-slug', defaultRunMode); // run-mode
-}
-
-// A draft league is playable only by the builders of its world. A draft whose
-// world is missing or does not exist has no builders, so nobody can play it
-async function assertPlayerCanPlayDraft(league: ILeagueDoc, playerName: string) {
-  const world = league.world ? await getWorldBySlug(league.world) : null;
-  if (!world || !isBuilder(world, playerName)) {
-    throw new ApiError(httpStatus.PRECONDITION_FAILED, `'${league.displayName ?? league.slug}' has not been released yet and cannot be played`);
-  }
 }
 
 // Builders of a draft league's world pick it as their run mode. The backend

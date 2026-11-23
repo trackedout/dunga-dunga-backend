@@ -13,9 +13,12 @@ party: { minPlayers: 1, maxPlayers: 10 }
 ```
 
 A league without a `party` block is solo only (`{ minPlayers: 1, maxPlayers: 1 }`).
-Parties can be created only for an `active` league whose `maxPlayers` is above 1.
+Parties can be created only for a league whose `maxPlayers` is above 1 and that
+is `active`, or a `draft` whose leader is a builder of its world, so builders can
+test a league with other players before it is released. Members of a draft's
+party need no builder access, they play in the leader's run.
 Today that is `do2-s2-practice` and `metro-mayhem` (1 to 10 players);
-`metro-mayhem` is still `draft`, so it offers parties once it goes active.
+`metro-mayhem` is still `draft`, so only its builders can create parties for it.
 
 Change the limits in the `leagues` content repo and sync it with the `slug` CLI.
 
