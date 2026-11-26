@@ -231,8 +231,21 @@ export const partyPlayersOf = (partyPlayers: string | undefined): string[] => (p
 // Called when a player queues for a run. A leader's party comes along with
 // them; a member cannot queue on their own while they are in a party.
 // Returns the party to attach to the run's claim, or null for a solo run.
-export const getPartyReadyToQueue = async (playerName: string, slug: string): Promise<IPartyDoc | null> => {
+export const getPartyReadyToQueue = async (playerName: string, league: ILeagueDoc): Promise<IPartyDoc | null> => {
   const party = await getActivePartyForPlayer(playerName);
+
+  // A solo player is a group of one
+  const groupSize = party?.members.length ?? 1;
+  const { minPlayers } = partyLimits(league);
+  if (groupSize < minPlayers) {
+    throw new ApiError(
+      httpStatus.PRECONDITION_FAILED,
+      party
+        ? `Your party needs at least ${minPlayers} players, it has ${groupSize}`
+        : `${league.displayName} needs at least ${minPlayers} players, create a party with /party create ${league.slug} and invite others to queue`
+    );
+  }
+
   if (!party) {
     return null;
   }
@@ -248,17 +261,14 @@ export const getPartyReadyToQueue = async (playerName: string, slug: string): Pr
     throw new ApiError(httpStatus.PRECONDITION_FAILED, 'Your party is already queued');
   }
 
-  if (party.slug !== slug) {
+  if (party.slug !== league.slug) {
     throw new ApiError(
       httpStatus.PRECONDITION_FAILED,
-      `Your party is for '${party.slug}'. Switch to that run mode, or disband the party to queue for '${slug}'`
+      `Your party is for '${party.slug}'. Switch to that run mode, or disband the party to queue for '${league.slug}'`
     );
   }
 
-  const { minPlayers } = partyLimits(await getPartyLeague(slug, playerName));
-  if (party.members.length < minPlayers) {
-    throw new ApiError(httpStatus.PRECONDITION_FAILED, `Your party needs at least ${minPlayers} players, it has ${party.members.length}`);
-  }
+  await getPartyLeague(league.slug, playerName);
 
   const membersNotInLobby = await Players.find({
     playerName: { $in: party.members.filter((m) => m !== playerName) },

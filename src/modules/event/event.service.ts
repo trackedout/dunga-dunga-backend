@@ -820,7 +820,7 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
   }
 
   // A party leader's members come along on the leader's claim
-  const party = await getPartyReadyToQueue(player.playerName, slug);
+  const party = await getPartyReadyToQueue(player.playerName, requestedLeague);
 
   const runId = metadata.get('run-id') || uuidv4();
   const claim = await Claim.create({
@@ -1107,7 +1107,7 @@ async function performTrade(eventBody: NewCreatedEvent) {
     }
 
     // Fail before the queue cost is taken if the player's party cannot queue
-    await getPartyReadyToQueue(playerName, league.slug);
+    await getPartyReadyToQueue(playerName, league);
 
     // Only a league that plays cards needs a deck to queue with
     if (leagueHasDeck(league)) {
