@@ -496,6 +496,11 @@ components:
               type: array
               items:
                 type: string
+            copyFrom:
+              description: Slugs of the leagues whose decks a player may copy over this league's deck
+              type: array
+              items:
+                type: string
         server:
           deprecated: true
           description: Deprecated, moved to the world. Read only when the league has no world

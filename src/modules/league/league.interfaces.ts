@@ -58,6 +58,8 @@ export interface ILeagueDisplay {
 
 export interface ILeagueDeck {
   defaultCards: string[];
+  // Slugs of the leagues whose decks a player may copy over this league's deck
+  copyFrom?: string[];
 }
 
 // --- Server (DEPRECATED: moved to the World, see world.interfaces.ts) ---

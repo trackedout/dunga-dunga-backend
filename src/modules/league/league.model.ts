@@ -51,6 +51,7 @@ const displaySchema = new mongoose.Schema(
 const deckSchema = new mongoose.Schema(
   {
     defaultCards: { type: [String], required: true },
+    copyFrom: { type: [String], default: [] },
   },
   { _id: false }
 );
