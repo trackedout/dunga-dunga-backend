@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # bun.lock is the only lockfile, the Docker images install from it
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "weekly"
