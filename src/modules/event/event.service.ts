@@ -145,6 +145,7 @@ export const createEvent = async (eventBody: NewCreatedEvent): Promise<IEventDoc
         break;
 
       case PlayerEvents.GAME_WON:
+      case PlayerEvents.GAME_LOST:
       case PlayerEvents.PLAYER_DIED:
       case ServerEvents.CLAIM_INVALIDATED: // TODO: This event is never routed here
         await notify(); // Ensure game-won metadata is stored on claim

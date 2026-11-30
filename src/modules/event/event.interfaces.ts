@@ -23,6 +23,8 @@ export enum PlayerEvents {
   DRAFT_LEAGUE_SELECTED = 'draft-league-selected',
 
   GAME_WON = 'game-won',
+  // Sent by the datapack when a player loses a run. Not sent on a win, even if the player dies afterwards
+  GAME_LOST = 'game-lost',
 
   BUG_REPORT = 'bug-report',
 }
