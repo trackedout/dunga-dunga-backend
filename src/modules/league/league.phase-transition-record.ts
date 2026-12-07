@@ -18,18 +18,21 @@ export interface OpenTransitionInput {
   stepNames: string[];
 }
 
-export const openTransition = async ({ leagueSlug, fromPhase, toPhase, window, stepNames }: OpenTransitionInput): Promise<void> => {
+// True when this call created the record, false when another runner already had
+export const openTransition = async ({ leagueSlug, fromPhase, toPhase, window, stepNames }: OpenTransitionInput): Promise<boolean> => {
   const steps = stepNames.map((name) => ({ name, status: 'PENDING', attempts: 0 }));
   try {
-    await LeaguePhaseTransition.updateOne(
+    const result = await LeaguePhaseTransition.updateOne(
       { leagueSlug, fromPhase },
       { $setOnInsert: { toPhase, window, status: 'RUNNING', steps } },
       { upsert: true }
     ).exec();
+    return result.upsertedCount === 1;
   } catch (e: any) {
     if (e?.code !== MONGO_DUPLICATE_KEY) {
       throw e;
     }
+    return false;
   }
 };
 

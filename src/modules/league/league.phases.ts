@@ -75,3 +75,25 @@ export const getPhaseFilter = async (phase: number, leagueSlug: string | undefin
   const schedule = league.phases?.find((p) => p.phase === phase);
   return { leagueSlug, window: schedule ? { start: new Date(schedule.start), end: new Date(schedule.end) } : null };
 };
+
+type PhaseSchedule = Pick<ILeagueDoc, 'displayName' | 'slug' | 'phases'>;
+
+// A league with a phase schedule can be queued only during a phase. The breaks between phases let runs
+// finish before the phase transition gives out shards. A league without a schedule is always open
+export const assertLeagueIsInPhase = (league: PhaseSchedule, now: Date): void => {
+  const phases = league.phases ?? [];
+  if (phases.length === 0) return;
+
+  const time = now.getTime();
+  const inPhase = phases.some((p) => new Date(p.start).getTime() <= time && time < new Date(p.end).getTime());
+  if (inPhase) return;
+
+  const leagueName = league.displayName ?? league.slug;
+  const next = phases
+    .filter((p) => new Date(p.start).getTime() > time)
+    .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())[0];
+  const message = next
+    ? `'${leagueName}' is between phases, phase ${next.phase} opens at ${new Date(next.start).toISOString()}`
+    : `'${leagueName}' has played its last phase and can no longer be queued`;
+  throw new ApiError(httpStatus.PRECONDITION_FAILED, message);
+};

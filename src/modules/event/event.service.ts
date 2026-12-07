@@ -20,6 +20,7 @@ import { Score } from '../score';
 import { assertPlayerCanPlayDraft, getLeagueBySlug, getActiveLeagues, getDungeonType, getServerSpec } from '../league/league.service';
 import { isBuilders, isDungeon, isSandbox } from '../server';
 import { ISingleScoreboardItem, ILeagueDoc } from '../league/league.interfaces';
+import { assertLeagueIsInPhase } from '../league/league.phases';
 import { getEventMetadata, getMapValue } from '../utils';
 import { sendBugReportToDiscord } from './discordBugReporter';
 import { executeLeagueEventHandlers } from '../league/league.event-handler';
@@ -774,6 +775,7 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
     default:
       throw new ApiError(httpStatus.PRECONDITION_FAILED, `'${leagueName}' is in unknown state '${requestedLeague.state}' and cannot be played`);
   }
+  assertLeagueIsInPhase(requestedLeague, new Date());
 
   // The player's Minecraft client must match the league's server version. Citadel
   // forwards the client's network protocol (injected by the proxy) as

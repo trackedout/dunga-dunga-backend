@@ -211,6 +211,48 @@ describeWithDatabase('phase transition', () => {
     expect(await mongoose.connection.db!.collection('events').countDocuments({ 'metadata.idempotency-key': { $regex: `^allocate-shards:${slug}:` } })).toBe(3);
   });
 
+  it('leaves the allocation of a player in a dungeon until they have left it', async () => {
+    const slug = await createLeague(['allocate-shards', 'notify-players']);
+    await seedPlayers(slug);
+    const inDungeon = new Set(['qtest_b']);
+    const { deps, created } = fakeDeps({ isInDungeon: async (player: string) => inDungeon.has(player) });
+
+    await modules.automation.checkPhaseTransitions(deps, slug);
+    const waiting = await transitionOf(slug, 1);
+    expect([created.sort(), waiting?.['status'], waiting?.['steps'][0]['attempts']]).toEqual([['qtest_a', 'qtest_c'], 'RUNNING', 0]);
+
+    inDungeon.clear();
+    await modules.automation.checkPhaseTransitions(deps, slug);
+    expect([created.sort(), (await transitionOf(slug, 1))?.['status']]).toEqual([['qtest_a', 'qtest_b', 'qtest_c'], 'DONE']);
+  });
+
+  it('tells staff once that a player in a dungeon waits for their shards, and when they get them', async () => {
+    const slug = await createLeague(['allocate-shards']);
+    await seedPlayers(slug);
+    const inDungeon = new Set(['qtest_b']);
+    const { deps, ops } = fakeDeps({ isInDungeon: async (player: string) => inDungeon.has(player) });
+
+    await modules.automation.checkPhaseTransitions(deps, slug);
+    await modules.automation.checkPhaseTransitions(deps, slug);
+    inDungeon.clear();
+    await modules.automation.checkPhaseTransitions(deps, slug);
+
+    expect(ops.filter((m) => m.includes('qtest_b'))).toEqual([
+      `[${slug}] qtest_b is in a dungeon, their +9 shards will be allocated once their run ends`,
+      `[${slug}] qtest_b: +9 shards after leaving their dungeon (PEV 400, had 10)`,
+    ]);
+  });
+
+  it('counts players in transit to a dungeon, in a dungeon or spectating as in a dungeon', async () => {
+    const db = mongoose.connection.db!;
+    const states = { qtest_transit: 'in-transit-to-dungeon', qtest_dungeon: 'in-dungeon', qtest_spectator: 'spectating', qtest_lobby: 'in-lobby' };
+    await db.collection('players').insertMany(Object.entries(states).map(([playerName, state]) => ({ playerName, state, server: 'd001' })));
+
+    const results = await Promise.all(Object.keys(states).map((player) => modules.allocation.isPlayerInDungeon(player)));
+
+    expect(results).toEqual([true, true, true, false]);
+  });
+
   it('retries only the players whose allocation failed, with the plan it stored', async () => {
     const slug = await createLeague(['allocate-shards']);
     await seedPlayers(slug);
@@ -283,7 +325,7 @@ describeWithDatabase('phase transition', () => {
     }
 
     expect((await transitionOf(slug, 1))?.['status']).toBe('FAILED');
-    expect(ops.length).toBe(1);
+    expect(ops.filter((m) => m.includes('failed at allocate-shards')).length).toBe(1);
     expect(await mongoose.connection.db!.collection('tasks').countDocuments({ arguments: { $elemMatch: { $regex: `^\\[${slug}\\] Phase 1 has ended` } } })).toBe(0);
 
     await mongoose.connection.db!.collection('leagues').updateOne(
@@ -337,12 +379,13 @@ describeWithDatabase('phase transition', () => {
 });
 
 async function loadModules() {
-  const [config, automation, record, eventService, transition] = await Promise.all([
+  const [config, automation, allocation, record, eventService, transition] = await Promise.all([
     import('../../config/config'),
     import('./league.phase-automation'),
+    import('./league.allocate-shards'),
     import('./league.phase-transition-record'),
     import('../event/event.service'),
     import('./league-phase-transition.model'),
   ]);
-  return { config: config.default, automation, record, eventService, transitionModel: transition.default };
+  return { config: config.default, automation, allocation, record, eventService, transitionModel: transition.default };
 }

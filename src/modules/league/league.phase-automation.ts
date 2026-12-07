@@ -8,7 +8,7 @@ import LeaguePhaseTransition from './league-phase-transition.model';
 import { ILeagueDoc } from './league.interfaces';
 import { ILeaguePhaseTransitionDoc, ITransitionStep } from './league-phase-transition.interfaces';
 import { computePhaseStats } from './league.stats';
-import { allocateShards, countFailedAllocations, resetFailedAllocations } from './league.allocate-shards';
+import { allocateShards, countFailedAllocations, isPlayerInDungeon, resetFailedAllocations } from './league.allocate-shards';
 import { publishLeaderboard } from './league.publish-leaderboard';
 import { notifyPlayers } from './league.notify-players';
 import {
@@ -34,6 +34,7 @@ export interface TransitionDeps {
   leaseMs: number;
   createEvent: typeof eventService.createEvent;
   hasProcessedEvent: typeof eventService.hasProcessedEvent;
+  isInDungeon: (player: string) => Promise<boolean>;
   notifyOps: (message: string) => Promise<unknown>;
 }
 
@@ -43,6 +44,7 @@ export const defaultTransitionDeps = (): TransitionDeps => ({
   leaseMs: LEASE_MS,
   createEvent: eventService.createEvent,
   hasProcessedEvent: eventService.hasProcessedEvent,
+  isInDungeon: isPlayerInDungeon,
   notifyOps: (message) => notifyOps(message, 'lobby'),
 });
 
@@ -55,19 +57,26 @@ interface StepContext {
   markPlanned: () => Promise<void>;
 }
 
-const stepRunners: Record<string, (context: StepContext) => Promise<void>> = {
+// WAITING: the step cannot finish yet and runs again on the next check, without using up an attempt
+type StepOutcome = 'DONE' | 'WAITING';
+
+const stepRunners: Record<string, (context: StepContext) => Promise<StepOutcome>> = {
   'compute-stats': async ({ league, transition }) => {
     await computePhaseStats(league.slug, transition.fromPhase, transition.window.start, transition.window.end);
+    return 'DONE';
   },
 
   'allocate-shards': async ({ league, transition, step, deps, renewLease, markPlanned }) => {
     if (transition.toPhase === null) {
       logger.info(`[phase-automation] Skipping allocate-shards, league "${league.slug}" has no next phase`);
-      return;
+      return 'DONE';
     }
-    await allocateShards(league.slug, transition.toPhase, {
+    return allocateShards(league.slug, transition.toPhase, {
       createEvent: deps.createEvent,
       hasProcessedEvent: deps.hasProcessedEvent,
+      isInDungeon: deps.isInDungeon,
+      tellStaff: (message) => tellStaff(deps, `[${league.slug}] ${message}`),
+      now: deps.now,
       planned: step.planned === true,
       markPlanned,
       renewLease,
@@ -76,11 +85,13 @@ const stepRunners: Record<string, (context: StepContext) => Promise<void>> = {
 
   'publish-leaderboard': async ({ league, transition }) => {
     await publishLeaderboard(league.slug, transition.fromPhase);
+    return 'DONE';
   },
 
   // A broadcast cannot be taken back, so a crash right after it sends it again
   'notify-players': async ({ league, transition }) => {
     await notifyPlayers(league.slug, transition.fromPhase, transition.toPhase);
+    return 'DONE';
   },
 };
 
@@ -130,13 +141,17 @@ async function transitionLeague(league: ILeagueDoc, deps: TransitionDeps): Promi
 
   const next = [...league.phases].filter((p) => p.phase > ended.phase).sort((a, b) => a.phase - b.phase)[0];
   logger.info(`[phase-automation] League "${league.slug}" phase ${ended.phase} has ended (end: ${ended.end}). Transitioning...`);
-  await openTransition({
+  const stepNames = league.phaseTransition?.actions ?? [];
+  const isNew = await openTransition({
     leagueSlug: league.slug,
     fromPhase: ended.phase,
     toPhase: next?.phase ?? null,
     window: { start: new Date(ended.start), end: new Date(ended.end) },
-    stepNames: league.phaseTransition?.actions ?? [],
+    stepNames,
   });
+  if (isNew) {
+    await tellStaff(deps, `[${league.slug}] Phase ${ended.phase} has ended, running ${stepNames.join(', ') || 'no steps'}`);
+  }
 
   const opened = await LeaguePhaseTransition.findOne({ leagueSlug: league.slug, fromPhase: ended.phase }).exec();
   if (opened?.status === 'RUNNING') {
@@ -229,6 +244,7 @@ async function runSteps(transition: ILeaguePhaseTransitionDoc, league: ILeagueDo
 
   if (await completeTransition(transition, deps.workerId)) {
     logger.info(`[phase-automation] League "${league.slug}" phase ${transition.fromPhase} transition is complete`);
+    await tellStaff(deps, `[${league.slug}] Phase ${transition.fromPhase} transition is complete`);
   }
 }
 
@@ -248,7 +264,7 @@ async function runStep(
 
   logger.info(`[phase-automation] Running ${step.name} for league "${league.slug}" phase ${transition.fromPhase}`);
   try {
-    await runner({
+    const outcome = await runner({
       league,
       transition,
       step,
@@ -256,7 +272,11 @@ async function runStep(
       renewLease,
       markPlanned: () => markStepPlanned(transition, deps.workerId, step.name),
     });
+    if (outcome === 'WAITING') {
+      return false;
+    }
     await markStepDone(transition, deps.workerId, step.name);
+    await tellStaff(deps, `[${league.slug}] Phase ${transition.fromPhase}: ${step.name} done`);
     await warnAboutFailedAllocations(step, transition, deps);
     return true;
   } catch (e: any) {
@@ -279,9 +299,9 @@ async function failStep(transition: ILeaguePhaseTransitionDoc, step: ITransition
 
   if (exhausted) {
     await failTransition(transition, deps.workerId);
-    await deps
-      .notifyOps(`[${transition.leagueSlug}] Ending phase ${transition.fromPhase} failed at ${step.name}: ${message}. Retry with POST /v1/leagues/${transition.leagueSlug}/phases/transition`)
-      .catch((e) => logger.error(`[phase-automation] Could not notify ops: ${e}`));
+    await tellStaff(deps, `[${transition.leagueSlug}] Ending phase ${transition.fromPhase} failed at ${step.name}: ${message}. Retry with POST /v1/leagues/${transition.leagueSlug}/phases/transition`);
+  } else {
+    await tellStaff(deps, `[${transition.leagueSlug}] Phase ${transition.fromPhase}: ${step.name} failed (attempt ${attempt} of ${MAX_STEP_ATTEMPTS}), retrying in ${retryDelayMs(attempt) / 1000}s: ${message}`);
   }
 }
 
@@ -291,10 +311,12 @@ async function warnAboutFailedAllocations(step: ITransitionStep, transition: ILe
   }
   const failed = await countFailedAllocations(transition.leagueSlug, transition.toPhase);
   if (failed > 0) {
-    await deps
-      .notifyOps(`[${transition.leagueSlug}] ${failed} shard allocations for phase ${transition.toPhase} failed, see leaguePhaseAllocations`)
-      .catch((e) => logger.error(`[phase-automation] Could not notify ops: ${e}`));
+    await tellStaff(deps, `[${transition.leagueSlug}] ${failed} shard allocations for phase ${transition.toPhase} failed, see leaguePhaseAllocations`);
   }
 }
+
+// Staff in the lobby with the debug tag see these. A lost message must not stop the transition
+export const tellStaff = (deps: Pick<TransitionDeps, 'notifyOps'>, message: string): Promise<unknown> =>
+  deps.notifyOps(message).catch((e) => logger.error(`[phase-automation] Could not notify ops: ${e}`));
 
 const retryDelayMs = (attempt: number): number => Math.min(FIRST_RETRY_DELAY_MS * 2 ** (attempt - 1), MAX_RETRY_DELAY_MS);

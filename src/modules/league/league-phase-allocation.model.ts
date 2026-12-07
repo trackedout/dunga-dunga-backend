@@ -13,6 +13,7 @@ const leaguePhaseAllocationSchema = new mongoose.Schema<ILeaguePhaseAllocationDo
     status: { type: String, required: true, enum: ['PENDING', 'APPLYING', 'APPLIED', 'FAILED'], default: 'PENDING' },
     attempts: { type: Number, required: true, default: 0 },
     error: { type: String, default: null },
+    waitingSince: { type: Date, default: null },
   },
   {
     timestamps: true,

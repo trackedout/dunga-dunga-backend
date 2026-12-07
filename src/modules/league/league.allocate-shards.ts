@@ -1,5 +1,7 @@
 import logger from '../logger/logger';
 import Score from '../score/score.model';
+import Player from '../event/player.model';
+import { QueueStates } from '../event/player.interfaces';
 import LeaguePhaseStats from './league-phase-stats.model';
 import LeaguePhaseAllocation from './league-phase-allocation.model';
 import { ILeaguePhaseAllocation, ILeaguePhaseAllocationDoc } from './league-phase-allocation.interfaces';
@@ -13,16 +15,29 @@ const MAX_ATTEMPTS_PER_PLAYER = 3;
 const MAX_SHARDS_PER_PLAYER = 22;
 const MIN_POTENTIAL_EMBER_VALUE_TO_COUNT = 50;
 
+// A dungeon server loads the player's scores when they join it and writes them all back when they
+// leave, spectators included, which would overwrite shards given in between
+const DUNGEON_STATES = [QueueStates.IN_TRANSIT_TO_DUNGEON, QueueStates.IN_DUNGEON, QueueStates.SPECTATING];
+
 type PlannedAllocation = Pick<ILeaguePhaseAllocation, 'player' | 'scoreboard' | 'shards' | 'remainingShards' | 'potentialEmberValue'>;
 
 // Events go through createEvent: creating them in the database skips performTrade, so no score changes
 export interface AllocationDeps {
   createEvent: (event: NewCreatedEvent) => Promise<unknown>;
   hasProcessedEvent: (name: string, idempotencyKey: string) => Promise<boolean>;
+  isInDungeon: (player: string) => Promise<boolean>;
+  tellStaff: (message: string) => Promise<unknown>;
+  now: () => Date;
   planned: boolean;
   markPlanned: () => Promise<void>;
   renewLease: () => Promise<void>;
 }
+
+// WAITING: every allocation that is not applied belongs to a player in a dungeon
+export type AllocationOutcome = 'DONE' | 'WAITING';
+
+export const isPlayerInDungeon = async (player: string): Promise<boolean> =>
+  Boolean(await Player.exists({ playerName: player, state: { $in: DUNGEON_STATES } }).exec());
 
 export const allocationKey = (leagueSlug: string, phase: number, player: string): string =>
   `allocate-shards:${leagueSlug}:${phase}:${player}`;
@@ -37,27 +52,35 @@ export const allocationKey = (leagueSlug: string, phase: number, player: string)
  *
  * Players with zero competitive runs get zero shards.
  *
- * The plan is stored before anything is applied, because the formula reads shard scores that applying changes
+ * The plan is stored before anything is applied, because the formula reads shard scores that applying changes.
+ * A player in a dungeon gets their shards on a later call, once they have left it
  */
-export async function allocateShards(leagueSlug: string, phaseNumber: number, deps: AllocationDeps): Promise<void> {
+export async function allocateShards(leagueSlug: string, phaseNumber: number, deps: AllocationDeps): Promise<AllocationOutcome> {
   if (!deps.planned) {
     const plan = await planAllocations(leagueSlug, phaseNumber);
     await storePlan(leagueSlug, phaseNumber, plan);
     await deps.markPlanned();
     logger.info(`[allocate-shards] Planned ${plan.length} allocations for league "${leagueSlug}" phase ${phaseNumber}`);
+    await deps.tellStaff(`Planned shards for ${plan.length} players for phase ${phaseNumber}`);
   }
 
-  await applyAllocations(leagueSlug, phaseNumber, deps);
+  const playersInDungeon = await applyAllocations(leagueSlug, phaseNumber, deps);
 
   const unapplied = await LeaguePhaseAllocation.countDocuments({ leagueSlug, phase: phaseNumber, status: { $in: ['PENDING', 'APPLYING'] } });
-  if (unapplied > 0) {
-    throw new Error(`${unapplied} allocations of league "${leagueSlug}" phase ${phaseNumber} are not applied yet`);
+  if (unapplied > playersInDungeon.length) {
+    throw new Error(`${unapplied - playersInDungeon.length} allocations of league "${leagueSlug}" phase ${phaseNumber} are not applied yet`);
   }
 
   const failed = await LeaguePhaseAllocation.find({ leagueSlug, phase: phaseNumber, status: 'FAILED' }).exec();
   if (failed.length > 0) {
     logger.error(`[allocate-shards] ${failed.length} allocations failed for league "${leagueSlug}" phase ${phaseNumber}: ${failed.map((a) => a.player).join(', ')}`);
   }
+
+  if (playersInDungeon.length > 0) {
+    logger.info(`[allocate-shards] Waiting for players to leave their dungeon in league "${leagueSlug}" phase ${phaseNumber}: ${playersInDungeon.join(', ')}`);
+    return 'WAITING';
+  }
+  return 'DONE';
 }
 
 export const countFailedAllocations = (leagueSlug: string, phase: number): Promise<number> =>
@@ -165,14 +188,31 @@ async function storePlan(leagueSlug: string, phase: number, plan: PlannedAllocat
   }
 }
 
-async function applyAllocations(leagueSlug: string, phase: number, deps: AllocationDeps): Promise<void> {
+// Returns the players that were skipped because they are in a dungeon
+async function applyAllocations(leagueSlug: string, phase: number, deps: AllocationDeps): Promise<string[]> {
   const open = await LeaguePhaseAllocation.find({ leagueSlug, phase, status: { $in: ['PENDING', 'APPLYING'] } })
     .sort({ player: 1 })
     .exec();
 
+  const playersInDungeon: string[] = [];
   for (const allocation of open) {
     await deps.renewLease();
+    // Checked right before applying, to keep the window in which the player can join a dungeon short
+    if (await deps.isInDungeon(allocation.player)) {
+      playersInDungeon.push(allocation.player);
+      await markWaiting(allocation, deps);
+      continue;
+    }
     await applyAllocation(allocation, deps);
+  }
+  return playersInDungeon;
+}
+
+// Tells staff once per allocation, the step checks again every few seconds
+async function markWaiting(allocation: ILeaguePhaseAllocationDoc, deps: AllocationDeps): Promise<void> {
+  const result = await LeaguePhaseAllocation.updateOne({ _id: allocation._id, waitingSince: null }, { $set: { waitingSince: deps.now() } }).exec();
+  if (result.modifiedCount === 1) {
+    await deps.tellStaff(`${allocation.player} is in a dungeon, their +${allocation.shards} shards will be allocated once their run ends`);
   }
 }
 
@@ -198,10 +238,13 @@ async function applyAllocation(allocation: ILeaguePhaseAllocationDoc, deps: Allo
     logger.info(
       `[allocate-shards] ${allocation.player}: +${allocation.shards} shards (PEV=${allocation.potentialEmberValue.toFixed(0)}, remaining=${allocation.remainingShards})`
     );
+    const afterWaiting = allocation.waitingSince ? ' after leaving their dungeon' : '';
+    await deps.tellStaff(`${allocation.player}: +${allocation.shards} shards${afterWaiting} (PEV ${allocation.potentialEmberValue.toFixed(0)}, had ${allocation.remainingShards})`);
   } catch (e: any) {
     const exhausted = allocation.attempts + 1 >= MAX_ATTEMPTS_PER_PLAYER;
     await setStatus(allocation, 'APPLYING', { status: exhausted ? 'FAILED' : 'PENDING', error: `${e?.message ?? e}` });
     logger.error(`[allocate-shards] ${allocation.player}: ${e?.message ?? e}${exhausted ? ', giving up' : ''}`);
+    await deps.tellStaff(`${allocation.player}: giving shards failed${exhausted ? ', giving up' : ''}: ${e?.message ?? e}`);
   }
 }
 

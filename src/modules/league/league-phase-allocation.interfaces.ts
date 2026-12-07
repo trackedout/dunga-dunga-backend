@@ -15,6 +15,8 @@ export interface ILeaguePhaseAllocation {
   status: AllocationStatus;
   attempts: number;
   error?: string | null;
+  // When the player was first found in a dungeon, null when they never were
+  waitingSince?: Date | null;
 }
 
 export interface ILeaguePhaseAllocationDoc extends ILeaguePhaseAllocation, Document<Types.ObjectId> {
