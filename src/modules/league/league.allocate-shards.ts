@@ -15,18 +15,12 @@ const MIN_POTENTIAL_EMBER_VALUE_TO_COUNT = 50;
 
 type PlannedAllocation = Pick<ILeaguePhaseAllocation, 'player' | 'scoreboard' | 'shards' | 'remainingShards' | 'potentialEmberValue'>;
 
-/**
- * What allocateShards needs from its caller. Events go through the event service (`createEvent`), the same
- * function the HTTP handler calls, so a trade changes the scoreboard. Creating events straight in the database
- * would record a trade that never happens
- */
+// Events go through createEvent: creating them in the database skips performTrade, so no score changes
 export interface AllocationDeps {
   createEvent: (event: NewCreatedEvent) => Promise<unknown>;
   hasProcessedEvent: (name: string, idempotencyKey: string) => Promise<boolean>;
-  // Whether the plan of this phase is already stored, and the way to record that it is
   planned: boolean;
   markPlanned: () => Promise<void>;
-  // Called before each player so a long allocation keeps the transition's lease
   renewLease: () => Promise<void>;
 }
 
@@ -43,13 +37,7 @@ export const allocationKey = (leagueSlug: string, phase: number, player: string)
  *
  * Players with zero competitive runs get zero shards.
  *
- * It can be called again after a crash and gives each player their shards once:
- * 1. The plan is computed and stored once. The formula reads shard scores, so a plan computed after some
- *    players were paid would differ.
- * 2. Each stored allocation is applied by a trade-requested event with an idempotency key. After a crash, an
- *    allocation that was being applied is checked against the events before it is applied again.
- *
- * Throws when allocations are left to retry, so the caller tries again later
+ * The plan is stored before anything is applied, because the formula reads shard scores that applying changes
  */
 export async function allocateShards(leagueSlug: string, phaseNumber: number, deps: AllocationDeps): Promise<void> {
   if (!deps.planned) {
@@ -75,7 +63,6 @@ export async function allocateShards(leagueSlug: string, phaseNumber: number, de
 export const countFailedAllocations = (leagueSlug: string, phase: number): Promise<number> =>
   LeaguePhaseAllocation.countDocuments({ leagueSlug, phase, status: 'FAILED' }).exec();
 
-/** Puts the FAILED allocations of a phase back to PENDING with fresh attempts */
 export const resetFailedAllocations = async (leagueSlug: string, phase: number): Promise<void> => {
   await LeaguePhaseAllocation.updateMany(
     { leagueSlug, phase, status: 'FAILED' },
@@ -161,7 +148,6 @@ async function planAllocations(leagueSlug: string, phaseNumber: number): Promise
     .filter((allocation) => allocation.shards > 0); // Never take shards away
 }
 
-// Storing is safe to repeat: the unique key (leagueSlug, phase, player) rejects rows that already exist
 async function storePlan(leagueSlug: string, phase: number, plan: PlannedAllocation[]): Promise<void> {
   if (plan.length === 0) {
     return;
@@ -193,7 +179,7 @@ async function applyAllocations(leagueSlug: string, phase: number, deps: Allocat
 async function applyAllocation(allocation: ILeaguePhaseAllocationDoc, deps: AllocationDeps): Promise<void> {
   const key = allocationKey(allocation.leagueSlug, allocation.phase, allocation.player);
 
-  // APPLYING means a runner stopped between creating the event and recording it
+  // APPLYING: a runner stopped between creating the event and recording it
   if (allocation.status === 'APPLYING' && (await deps.hasProcessedEvent('trade-requested', key))) {
     await setStatus(allocation, 'APPLYING', { status: 'APPLIED', error: null });
     return;
@@ -219,7 +205,6 @@ async function applyAllocation(allocation: ILeaguePhaseAllocationDoc, deps: Allo
   }
 }
 
-// Conditional on the status the caller saw, so two runners cannot both move an allocation
 async function setStatus(
   allocation: ILeaguePhaseAllocationDoc,
   from: ILeaguePhaseAllocation['status'],

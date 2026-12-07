@@ -73,7 +73,6 @@ eventSchema.index({ 'metadata.run-id': 1, 'metadata.slug': 1 });
 eventSchema.index({ 'metadata.run-id': 1, 'metadata.slug': 1, name: 1 });
 eventSchema.index({ name: 1, server: 1, createdAt: 1 });
 eventSchema.index({ name: 1, 'metadata.slug': 1, createdAt: 1 });
-// Only events that carry an idempotency key are indexed, so the lookup of a repeated event stays cheap on a large collection
 eventSchema.index(
   { name: 1, 'metadata.idempotency-key': 1 },
   { partialFilterExpression: { 'metadata.idempotency-key': { $exists: true } } }

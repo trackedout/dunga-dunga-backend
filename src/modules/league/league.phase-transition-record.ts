@@ -4,7 +4,6 @@ import { ILeaguePhaseTransitionDoc } from './league-phase-transition.interfaces'
 
 const MONGO_DUPLICATE_KEY = 11000;
 
-// Thrown when a write finds that another runner holds the lease. The caller must stop, its work is no longer its own
 export class LeaseLostError extends Error {
   constructor(transition: Pick<ILeaguePhaseTransitionDoc, 'leagueSlug' | 'fromPhase'>) {
     super(`Lost the lease of the transition of league "${transition.leagueSlug}" phase ${transition.fromPhase}`);
@@ -19,10 +18,6 @@ export interface OpenTransitionInput {
   stepNames: string[];
 }
 
-/**
- * Creates the record of a phase's end if it does not exist. The unique key (leagueSlug, fromPhase) decides
- * which runner created it, so a phase ends once however many runners see it at the same time
- */
 export const openTransition = async ({ leagueSlug, fromPhase, toPhase, window, stepNames }: OpenTransitionInput): Promise<void> => {
   const steps = stepNames.map((name) => ({ name, status: 'PENDING', attempts: 0 }));
   try {
@@ -38,10 +33,6 @@ export const openTransition = async ({ leagueSlug, fromPhase, toPhase, window, s
   }
 };
 
-/**
- * Takes the lease of a RUNNING transition, or renews it when this runner already holds it.
- * Null when another runner holds an unexpired lease
- */
 export const acquireLease = async (
   id: Types.ObjectId,
   owner: string,
@@ -58,8 +49,7 @@ export const acquireLease = async (
     { returnDocument: 'after' }
   ).exec();
 
-// Every write below only applies while this runner holds the lease (fencing), so a runner that stalled past its lease
-// cannot overwrite what the runner that took over has done
+// Writes only apply while this runner holds the lease, so a stalled runner cannot overwrite its successor
 const stepFilter = (transition: ILeaguePhaseTransitionDoc, owner: string, stepName: string, status: string) => ({
   _id: transition._id,
   leaseOwner: owner,
@@ -88,7 +78,6 @@ export const markStepPlanned = async (transition: ILeaguePhaseTransitionDoc, own
 
 export interface StepFailure {
   error: string;
-  // Null when the step has run out of attempts
   retryAt: Date | null;
 }
 
@@ -105,7 +94,6 @@ export const recordStepFailure = async (
   assertWritten(result.modifiedCount, transition);
 };
 
-/** DONE once every step is DONE, and releases the lease. Returns whether this call completed it */
 export const completeTransition = async (transition: ILeaguePhaseTransitionDoc, owner: string): Promise<boolean> => {
   const result = await LeaguePhaseTransition.updateOne(
     { _id: transition._id, leaseOwner: owner, steps: { $not: { $elemMatch: { status: { $ne: 'DONE' } } } } },
@@ -114,7 +102,6 @@ export const completeTransition = async (transition: ILeaguePhaseTransitionDoc, 
   return result.modifiedCount === 1;
 };
 
-/** FAILED stops the league's transitions until an operator retries, and releases the lease */
 export const failTransition = async (transition: ILeaguePhaseTransitionDoc, owner: string): Promise<void> => {
   await LeaguePhaseTransition.updateOne(
     { _id: transition._id, leaseOwner: owner },
@@ -122,7 +109,6 @@ export const failTransition = async (transition: ILeaguePhaseTransitionDoc, owne
   ).exec();
 };
 
-/** Puts a FAILED transition back to RUNNING with fresh attempts on its FAILED steps */
 export const resetFailedTransitions = async (leagueSlug: string): Promise<number> => {
   const failed = await LeaguePhaseTransition.find({ leagueSlug, status: 'FAILED' }).exec();
   for (const transition of failed) {

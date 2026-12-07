@@ -64,8 +64,6 @@ export const getPhases = catchAsync(async (req: Request, res: Response) => {
   res.send(await leaguePhases.getLeaguePhases(league));
 });
 
-// POST /leagues/:slug/phases/transition — ends the league's phases that are over now, instead of waiting for the
-// worker's next check, and with `retry` first puts failed transitions back to running. Safe to repeat
 export const transitionPhases = catchAsync(async (req: Request, res: Response) => {
   const slug = req.params['slug'] as string;
   const league = await leagueService.getLeagueBySlug(slug);

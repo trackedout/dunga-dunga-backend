@@ -1,12 +1,5 @@
-/**
- * Tests of the phase transition against a real MongoDB, because the guarantees (one winner of an upsert, fenced
- * conditional updates, atomic increments) are the database's. Run them with a database you can write to:
- *
- *   NODE_ENV=test MONGODB_URL=mongodb://user:pass@localhost:27017/dunga-dunga bun test src/modules/league
- *
- * NODE_ENV=test appends -test to the database name, and the tests refuse to run on any other name.
- * Without MONGODB_URL they are skipped
- */
+// Needs a MongoDB you can write to: NODE_ENV=test MONGODB_URL=mongodb://localhost:27017/dunga-dunga bun test src/modules/league
+// NODE_ENV=test appends -test to the database name and the tests refuse any other name. Skipped without MONGODB_URL
 import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
@@ -16,7 +9,6 @@ const hasDatabase = Boolean(process.env['MONGODB_URL']) && process.env['NODE_ENV
 const describeWithDatabase = hasDatabase ? describe : describe.skip;
 
 describeWithDatabase('phase transition', () => {
-  // Loaded after the checks above, because importing the config needs the environment
   let modules: Awaited<ReturnType<typeof loadModules>>;
   const slugs: string[] = [];
 
@@ -47,7 +39,6 @@ describeWithDatabase('phase transition', () => {
   const pastEnd = '2020-01-01T00:05:00Z';
   const farFuture = '2099-01-01T00:00:00Z';
 
-  // A league with three phases whose first has ended, and phase 1 active
   async function createLeague(actions: string[], extra: Record<string, unknown> = {}) {
     const slug = `qtest-${Math.random().toString(36).slice(2, 10)}`;
     slugs.push(slug);
@@ -70,7 +61,6 @@ describeWithDatabase('phase transition', () => {
     return slug;
   }
 
-  // Players with runs and embers: the same numbers as the manual test on burn
   async function seedPlayers(slug: string, withPlayerRecords = true) {
     const db = mongoose.connection.db!;
     const players = { qtest_a: [4, 40, 5], qtest_b: [10, 200, 10], qtest_c: [2, 5, 3], qtest_d: [0, 0, 8], qtest_e: [6, 100, 22] } as const;
@@ -91,7 +81,6 @@ describeWithDatabase('phase transition', () => {
   const shardsOf = async (slug: string, player: string) =>
     (await mongoose.connection.db!.collection('scores').findOne({ slug, player, key: 'do2.inventory.shards' }))?.['value'];
 
-  // Deps with a clock the test moves and an event creator that records what it was asked to do
   function fakeDeps(overrides: Partial<import('./league.phase-automation').TransitionDeps> = {}) {
     const clock = { now: new Date() };
     const created: string[] = [];

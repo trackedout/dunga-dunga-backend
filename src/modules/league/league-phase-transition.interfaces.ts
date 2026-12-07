@@ -10,23 +10,18 @@ export interface ITransitionStep {
   status: TransitionStepStatus;
   attempts: number;
   error?: string | null;
-  // The step is not retried before this time
   nextAttemptAt?: Date | null;
-  // Set by steps that compute a plan once and apply it over several attempts
   planned?: boolean;
 }
 
-// One end of a phase. The unique key (leagueSlug, fromPhase) makes the transition happen once
 export interface ILeaguePhaseTransition {
   leagueSlug: string;
   fromPhase: number;
-  // Null when fromPhase is the last phase
   toPhase: number | null;
-  // The schedule of fromPhase when the transition opened, so a later edit of the league does not move the stats window
+  // Kept from when the transition opened, so editing the league later does not move the stats window
   window: { start: Date; end: Date };
   status: TransitionStatus;
   steps: ITransitionStep[];
-  // The runner that may write to this record, until leaseUntil
   leaseOwner?: string | null;
   leaseUntil?: Date | null;
 }

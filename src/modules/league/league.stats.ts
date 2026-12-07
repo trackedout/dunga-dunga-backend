@@ -36,8 +36,8 @@ export async function computePhaseStats(
       `(${startDate.toISOString()} to ${endDate.toISOString()})`
   );
 
-  // Excluded players (staff and builders) get no stats, so they cannot take a place on the leaderboard
-  // that reads these rows, or shift the real players down
+  // Excluded players get no stats, so they cannot take a leaderboard place. mongo-scripts/backfill-phase-stats.js
+  // in davybones copies this pipeline, change both together
   const excludedPlayers = league.phaseTransition?.excludedPlayers ?? [];
 
   const pipeline = [

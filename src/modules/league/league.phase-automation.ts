@@ -30,7 +30,6 @@ const MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
 
 export interface TransitionDeps {
   now: () => Date;
-  // Identifies this runner in the lease
   workerId: string;
   leaseMs: number;
   createEvent: typeof eventService.createEvent;
@@ -56,7 +55,6 @@ interface StepContext {
   markPlanned: () => Promise<void>;
 }
 
-// The steps a league can list in phaseTransition.actions. Each one can run again after it ran partly
 const stepRunners: Record<string, (context: StepContext) => Promise<void>> = {
   'compute-stats': async ({ league, transition }) => {
     await computePhaseStats(league.slug, transition.fromPhase, transition.window.start, transition.window.end);
@@ -86,17 +84,7 @@ const stepRunners: Record<string, (context: StepContext) => Promise<void>> = {
   },
 };
 
-/**
- * Ends every phase of the leagues with autoTransition whose end time has passed.
- *
- * Phase schedule (start/end) lives in the league document. Phase state (ACTIVE/COMPLETED/NOT_STARTED)
- * lives in the leaguePhaseStates collection. The progress of one phase's end lives in leaguePhaseTransitions
- * (one record per league and phase, with a status per step), so a crash resumes where it stopped
- * and the same phase is never ended twice.
- *
- * A league has one transition at a time, oldest phase first. A transition whose step ran out of attempts
- * stops the league's later transitions until an operator retries it
- */
+// One transition at a time per league, oldest phase first. A FAILED one blocks the league until it is retried
 export async function checkPhaseTransitions(deps: TransitionDeps = defaultTransitionDeps(), onlyLeagueSlug?: string): Promise<void> {
   const leagues = await League.find({
     'phaseTransition.autoTransition': true,
@@ -112,7 +100,6 @@ export async function checkPhaseTransitions(deps: TransitionDeps = defaultTransi
   }
 }
 
-/** Retries the FAILED transitions and failed allocations of a league, then runs it once */
 export async function retryPhaseTransitions(leagueSlug: string, deps: TransitionDeps = defaultTransitionDeps()): Promise<number> {
   const failed = await LeaguePhaseTransition.find({ leagueSlug, status: 'FAILED' }).exec();
   for (const transition of failed) {
@@ -189,7 +176,6 @@ async function runTransition(candidate: ILeaguePhaseTransitionDoc, league: ILeag
   }
 }
 
-// The state changes are conditional, so repeating them after a crash changes nothing that already changed
 async function applyPhaseStates(transition: ILeaguePhaseTransitionDoc): Promise<void> {
   const { leagueSlug, fromPhase, toPhase } = transition;
 
@@ -203,7 +189,7 @@ async function applyPhaseStates(transition: ILeaguePhaseTransitionDoc): Promise<
     return;
   }
 
-  // Never reopens a phase that is already COMPLETED, which is what a repeat after the next phase ended would do
+  // A repeat after the next phase ended must not reopen it
   const started = await LeaguePhaseState.updateOne({ leagueSlug, phase: toPhase, state: 'NOT_STARTED' }, { $set: { state: 'ACTIVE' } }).exec();
   const created = await LeaguePhaseState.updateOne(
     { leagueSlug, phase: toPhase },
@@ -299,7 +285,6 @@ async function failStep(transition: ILeaguePhaseTransitionDoc, step: ITransition
   }
 }
 
-// Players whose allocation ran out of attempts do not block the phase, but someone has to know
 async function warnAboutFailedAllocations(step: ITransitionStep, transition: ILeaguePhaseTransitionDoc, deps: TransitionDeps): Promise<void> {
   if (step.name !== 'allocate-shards' || transition.toPhase === null) {
     return;

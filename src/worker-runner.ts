@@ -25,8 +25,7 @@ function runWorker() {
     });
 }
 
-// Phase transitions run on their own loop, so a slow step of the worker above (dungeon health checks
-// that retry, recon) does not delay the end of a phase, and a failing transition does not stop the worker
+// Own loop, so a slow step of the worker does not delay the end of a phase
 async function runPhaseTransitions() {
   try {
     await withContext('check-phase-transitions', () => checkPhaseTransitions());
