@@ -7,6 +7,8 @@ export interface ILeaguePhaseState {
   leagueSlug: string;
   phase: number;
   state: PhaseState;
+  // When players were told the phase has started, null before that
+  openedAt?: Date | null;
 }
 
 export interface ILeaguePhaseStateDoc extends ILeaguePhaseState, Document {

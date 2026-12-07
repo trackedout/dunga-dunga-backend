@@ -10,7 +10,8 @@ import { ILeaguePhaseTransitionDoc, ITransitionStep } from './league-phase-trans
 import { computePhaseStats } from './league.stats';
 import { allocateShards, countFailedAllocations, isPlayerInDungeon, resetFailedAllocations } from './league.allocate-shards';
 import { publishLeaderboard } from './league.publish-leaderboard';
-import { notifyPlayers } from './league.notify-players';
+import { broadcastToPlayers, tellPlayer } from './league.notify-players';
+import { phaseEndedMessage, phaseOpenedMessage, phaseResultsMessage, shardsGivenMessage } from './league.phase-messages';
 import {
   LeaseLostError,
   acquireLease,
@@ -23,6 +24,7 @@ import {
   resetFailedTransitions,
 } from './league.phase-transition-record';
 
+const MONGO_DUPLICATE_KEY = 11000;
 const LEASE_MS = 2 * 60 * 1000;
 const MAX_STEP_ATTEMPTS = 5;
 const FIRST_RETRY_DELAY_MS = 5 * 1000;
@@ -36,6 +38,8 @@ export interface TransitionDeps {
   hasProcessedEvent: typeof eventService.hasProcessedEvent;
   isInDungeon: (player: string) => Promise<boolean>;
   notifyOps: (message: string) => Promise<unknown>;
+  broadcast: (message: string) => Promise<unknown>;
+  tellPlayer: (player: string, message: string) => Promise<unknown>;
 }
 
 export const defaultTransitionDeps = (): TransitionDeps => ({
@@ -46,6 +50,8 @@ export const defaultTransitionDeps = (): TransitionDeps => ({
   hasProcessedEvent: eventService.hasProcessedEvent,
   isInDungeon: isPlayerInDungeon,
   notifyOps: (message) => notifyOps(message, 'lobby'),
+  broadcast: broadcastToPlayers,
+  tellPlayer,
 });
 
 interface StepContext {
@@ -76,6 +82,8 @@ const stepRunners: Record<string, (context: StepContext) => Promise<StepOutcome>
       hasProcessedEvent: deps.hasProcessedEvent,
       isInDungeon: deps.isInDungeon,
       tellStaff: (message) => tellStaff(deps, `[${league.slug}] ${message}`),
+      tellPlayerAboutShards: (player, shards) =>
+        quietly(deps.tellPlayer(player, shardsGivenMessage(leagueName(league), shards, transition.toPhase as number))),
       now: deps.now,
       planned: step.planned === true,
       markPlanned,
@@ -89,8 +97,8 @@ const stepRunners: Record<string, (context: StepContext) => Promise<StepOutcome>
   },
 
   // A broadcast cannot be taken back, so a crash right after it sends it again
-  'notify-players': async ({ league, transition }) => {
-    await notifyPlayers(league.slug, transition.fromPhase, transition.toPhase);
+  'notify-players': async ({ league, transition, deps }) => {
+    await deps.broadcast(phaseResultsMessage(leagueName(league), transition.fromPhase, transition.toPhase === null));
     return 'DONE';
   },
 };
@@ -105,6 +113,7 @@ export async function checkPhaseTransitions(deps: TransitionDeps = defaultTransi
   for (const league of leagues) {
     try {
       await transitionLeague(league, deps);
+      await openStartedPhase(league, deps);
     } catch (e: any) {
       logger.error(`[phase-automation] League "${league.slug}": ${e?.stack ?? e}`);
     }
@@ -151,11 +160,40 @@ async function transitionLeague(league: ILeagueDoc, deps: TransitionDeps): Promi
   });
   if (isNew) {
     await tellStaff(deps, `[${league.slug}] Phase ${ended.phase} has ended, running ${stepNames.join(', ') || 'no steps'}`);
+    await quietly(deps.broadcast(phaseEndedMessage(leagueName(league), ended.phase, next, deps.now())));
   }
 
   const opened = await LeaguePhaseTransition.findOne({ leagueSlug: league.slug, fromPhase: ended.phase }).exec();
   if (opened?.status === 'RUNNING') {
     await runTransition(opened, league, deps);
+  }
+}
+
+// Tells players once that a phase has started. Creates its state when no
+// transition has, which is how the first phase of a league starts
+async function openStartedPhase(league: ILeagueDoc, deps: TransitionDeps): Promise<void> {
+  const now = deps.now().getTime();
+  const started = (league.phases ?? []).find((p) => new Date(p.start).getTime() <= now && now < new Date(p.end).getTime());
+  if (!started) {
+    return;
+  }
+
+  const key = { leagueSlug: league.slug, phase: started.phase };
+  try {
+    await LeaguePhaseState.updateOne(key, { $setOnInsert: { state: 'ACTIVE' } }, { upsert: true }).exec();
+  } catch (e: any) {
+    if (e?.code !== MONGO_DUPLICATE_KEY) {
+      throw e;
+    }
+  }
+  const opened = await LeaguePhaseState.updateOne(
+    { ...key, state: { $in: ['ACTIVE', 'NOT_STARTED'] }, openedAt: null },
+    { $set: { state: 'ACTIVE', openedAt: deps.now() } }
+  ).exec();
+  if (opened.modifiedCount === 1) {
+    logger.info(`[phase-automation] League "${league.slug}" phase ${started.phase} has started`);
+    await tellStaff(deps, `[${league.slug}] Phase ${started.phase} has started`);
+    await quietly(deps.broadcast(phaseOpenedMessage(leagueName(league), started, deps.now())));
   }
 }
 
@@ -314,6 +352,12 @@ async function warnAboutFailedAllocations(step: ITransitionStep, transition: ILe
     await tellStaff(deps, `[${transition.leagueSlug}] ${failed} shard allocations for phase ${transition.toPhase} failed, see leaguePhaseAllocations`);
   }
 }
+
+const leagueName = (league: ILeagueDoc): string => league.displayName ?? league.slug;
+
+// Player messages are best effort, a lost one must not stop the transition
+const quietly = (message: Promise<unknown>): Promise<unknown> =>
+  message.catch((e) => logger.error(`[phase-automation] Could not message players: ${e}`));
 
 // Staff in the lobby with the debug tag see these. A lost message must not stop the transition
 export const tellStaff = (deps: Pick<TransitionDeps, 'notifyOps'>, message: string): Promise<unknown> =>

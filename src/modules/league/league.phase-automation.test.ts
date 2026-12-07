@@ -85,6 +85,8 @@ describeWithDatabase('phase transition', () => {
     const clock = { now: new Date() };
     const created: string[] = [];
     const ops: string[] = [];
+    const broadcasts: string[] = [];
+    const told: string[] = [];
     const deps: import('./league.phase-automation').TransitionDeps = {
       ...modules.automation.defaultTransitionDeps(),
       now: () => clock.now,
@@ -96,9 +98,11 @@ describeWithDatabase('phase transition', () => {
       }) as never,
       hasProcessedEvent: async () => false,
       notifyOps: async (message: string) => ops.push(message),
+      broadcast: async (message: string) => broadcasts.push(message),
+      tellPlayer: async (player: string, message: string) => told.push(`${player}: ${message}`),
       ...overrides,
     };
-    return { deps, clock, created, ops };
+    return { deps, clock, created, ops, broadcasts, told };
   }
 
   const transitionOf = (slug: string, fromPhase: number) =>
@@ -116,10 +120,8 @@ describeWithDatabase('phase transition', () => {
       modules.automation.checkPhaseTransitions(second.deps, slug),
     ]);
 
-    const broadcasts = await mongoose.connection.db!
-      .collection('tasks')
-      .countDocuments({ arguments: { $elemMatch: { $regex: `^\\[${slug}\\] Phase 1 has ended` } } });
-    expect(broadcasts).toBe(1);
+    const endedBroadcasts = [...first.broadcasts, ...second.broadcasts].filter((m) => m.startsWith(`[${slug}] Phase 1 has ended`));
+    expect(endedBroadcasts.length).toBe(1);
     expect(await mongoose.connection.db!.collection('leaguePhaseTransitions').countDocuments({ leagueSlug: slug })).toBe(1);
     expect((await transitionOf(slug, 1))?.['status']).toBe('DONE');
     expect([await stateOf(slug, 1), await stateOf(slug, 2)]).toEqual(['COMPLETED', 'ACTIVE']);
@@ -253,6 +255,50 @@ describeWithDatabase('phase transition', () => {
     expect(results).toEqual([true, true, true, false]);
   });
 
+  it('tells players a phase has ended and when the next one opens', async () => {
+    const slug = await createLeague([]);
+    const { deps, broadcasts } = fakeDeps({ now: () => new Date('2020-01-01T00:05:01Z') });
+    await mongoose.connection.db!.collection('leagues').updateOne({ slug }, { $set: { 'phases.1.start': '2020-01-01T01:05:00Z' } });
+
+    await modules.automation.checkPhaseTransitions(deps, slug);
+
+    expect(broadcasts).toEqual([`[${slug}] Phase 1 has ended. Queueing is closed until phase 2 starts in 1 hour`]);
+  });
+
+  it('opens the first phase of a league that has no phase state yet, and tells players once', async () => {
+    const slug = await createLeague([]);
+    await mongoose.connection.db!.collection('leaguePhaseStates').deleteMany({ leagueSlug: slug });
+    const { deps, broadcasts } = fakeDeps({ now: () => new Date('2020-01-01T00:01:00Z') });
+
+    await modules.automation.checkPhaseTransitions(deps, slug);
+    await modules.automation.checkPhaseTransitions(deps, slug);
+
+    expect([await stateOf(slug, 1), broadcasts]).toEqual(['ACTIVE', [`[${slug}] Phase 1 has started and ends in 4 minutes`]]);
+  });
+
+  it('tells each player the shards they got', async () => {
+    const slug = await createLeague(['allocate-shards']);
+    await seedPlayers(slug);
+    const { deps, told } = fakeDeps();
+
+    await modules.automation.checkPhaseTransitions(deps, slug);
+
+    expect(told.sort()).toEqual([
+      `qtest_a: You got +17 shards for phase 2 of ${slug}`,
+      `qtest_b: You got +9 shards for phase 2 of ${slug}`,
+      `qtest_c: You got +19 shards for phase 2 of ${slug}`,
+    ]);
+  });
+
+  it('reports no active phase in the break before the next phase opens', async () => {
+    const slug = await createLeague([]);
+    await mongoose.connection.db!.collection('leagues').updateOne({ slug }, { $set: { 'phases.1.start': '2098-01-01T00:00:00Z' } });
+    await mongoose.connection.db!.collection('leaguePhaseStates').insertOne({ leagueSlug: slug, phase: 2, state: 'ACTIVE' });
+    const league = await modules.leagueModel.findOne({ slug }).exec();
+
+    expect((await modules.phases.getLeaguePhases(league!)).activePhase).toBeNull();
+  });
+
   it('retries only the players whose allocation failed, with the plan it stored', async () => {
     const slug = await createLeague(['allocate-shards']);
     await seedPlayers(slug);
@@ -317,7 +363,7 @@ describeWithDatabase('phase transition', () => {
   it('stops the league at a step that ran out of attempts and continues after a retry', async () => {
     const slug = await createLeague(['allocate-shards', 'notify-players']);
     await mongoose.connection.db!.collection('leagues').updateOne({ slug }, { $set: { items: {} } });
-    const { deps, clock, ops } = fakeDeps();
+    const { deps, clock, ops, broadcasts } = fakeDeps();
 
     for (let attempt = 0; attempt < 6; attempt++) {
       await modules.automation.checkPhaseTransitions(deps, slug);
@@ -326,7 +372,7 @@ describeWithDatabase('phase transition', () => {
 
     expect((await transitionOf(slug, 1))?.['status']).toBe('FAILED');
     expect(ops.filter((m) => m.includes('failed at allocate-shards')).length).toBe(1);
-    expect(await mongoose.connection.db!.collection('tasks').countDocuments({ arguments: { $elemMatch: { $regex: `^\\[${slug}\\] Phase 1 has ended` } } })).toBe(0);
+    expect(broadcasts.filter((m) => m.includes('standings')).length).toBe(0);
 
     await mongoose.connection.db!.collection('leagues').updateOne(
       { slug },
@@ -379,13 +425,15 @@ describeWithDatabase('phase transition', () => {
 });
 
 async function loadModules() {
-  const [config, automation, allocation, record, eventService, transition] = await Promise.all([
+  const [config, automation, allocation, phases, leagueModel, record, eventService, transition] = await Promise.all([
     import('../../config/config'),
     import('./league.phase-automation'),
     import('./league.allocate-shards'),
+    import('./league.phases'),
+    import('./league.model'),
     import('./league.phase-transition-record'),
     import('../event/event.service'),
     import('./league-phase-transition.model'),
   ]);
-  return { config: config.default, automation, allocation, record, eventService, transitionModel: transition.default };
+  return { config: config.default, automation, allocation, phases, leagueModel: leagueModel.default, record, eventService, transitionModel: transition.default };
 }

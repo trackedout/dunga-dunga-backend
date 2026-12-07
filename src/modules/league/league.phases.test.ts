@@ -22,11 +22,11 @@ describe('assertLeagueIsInPhase', () => {
   });
 
   it('blocks queueing at the end of a phase', () => {
-    expect(queueAt('2026-01-15T00:00:00Z')).toThrow("'Test Season' is between phases, phase 2 opens at 2026-01-15T01:00:00.000Z");
+    expect(queueAt('2026-01-15T00:00:00Z')).toThrow("'Test Season' is between phases, phase 2 starts in 1 hour");
   });
 
   it('blocks queueing before the first phase', () => {
-    expect(queueAt('2025-12-31T00:00:00Z')).toThrow('phase 1 opens at');
+    expect(queueAt('2025-12-31T00:00:00Z')).toThrow('phase 1 starts in 1 day');
   });
 
   it('blocks queueing after the last phase', () => {

@@ -27,6 +27,7 @@ export interface AllocationDeps {
   hasProcessedEvent: (name: string, idempotencyKey: string) => Promise<boolean>;
   isInDungeon: (player: string) => Promise<boolean>;
   tellStaff: (message: string) => Promise<unknown>;
+  tellPlayerAboutShards: (player: string, shards: number) => Promise<unknown>;
   now: () => Date;
   planned: boolean;
   markPlanned: () => Promise<void>;
@@ -240,6 +241,7 @@ async function applyAllocation(allocation: ILeaguePhaseAllocationDoc, deps: Allo
     );
     const afterWaiting = allocation.waitingSince ? ' after leaving their dungeon' : '';
     await deps.tellStaff(`${allocation.player}: +${allocation.shards} shards${afterWaiting} (PEV ${allocation.potentialEmberValue.toFixed(0)}, had ${allocation.remainingShards})`);
+    await deps.tellPlayerAboutShards(allocation.player, allocation.shards);
   } catch (e: any) {
     const exhausted = allocation.attempts + 1 >= MAX_ATTEMPTS_PER_PLAYER;
     await setStatus(allocation, 'APPLYING', { status: exhausted ? 'FAILED' : 'PENDING', error: `${e?.message ?? e}` });

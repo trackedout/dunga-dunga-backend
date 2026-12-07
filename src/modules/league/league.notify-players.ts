@@ -1,19 +1,15 @@
 import logger from '../logger/logger';
-import { notifyOps } from '../task';
+import { broadcastMessage, notifyPlayer } from '../task';
+import DungeonInstance from '../event/instance.model';
 
-/**
- * Notifies all online players (via ops broadcast) that a phase has transitioned.
- * Creates a task document that Citadel picks up and broadcasts in-game.
- */
-export async function notifyPlayers(
-  leagueSlug: string,
-  completedPhase: number,
-  nextPhase: number | null
-): Promise<void> {
-  const message = nextPhase
-    ? `[${leagueSlug}] Phase ${completedPhase} has ended! Phase ${nextPhase} is now active.`
-    : `[${leagueSlug}] Phase ${completedPhase} has ended! The season is now complete.`;
-
+// To the lobby and every dungeon, so players in a run hear it too
+export async function broadcastToPlayers(message: string): Promise<void> {
   logger.info(`[notify-players] Broadcasting: ${message}`);
-  await notifyOps(message, 'lobby');
+  const dungeons = await DungeonInstance.find({}, { name: 1 }).lean().exec();
+  await Promise.all(['lobby', ...dungeons.map((d) => d.name)].map((server) => broadcastMessage(message, server)));
+}
+
+// Only Citadel delivers it, so a player in a dungeon or offline does not get it
+export async function tellPlayer(player: string, message: string): Promise<void> {
+  await notifyPlayer(player, message);
 }

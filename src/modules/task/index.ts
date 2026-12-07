@@ -14,6 +14,16 @@ function notifyOps(message: string, server: string = 'lobby') {
   });
 }
 
+function broadcastMessage(message: string, server: string = 'lobby') {
+  return Task.create({
+    server: server,
+    type: 'broadcast-message',
+    state: 'SCHEDULED',
+    arguments: [message],
+    sourceIP: '127.0.0.1',
+  });
+}
+
 function notifyPlayer(playerName: string, ...messages: string[]) {
   return Task.create({
     server: 'lobby', // Only Citadel listens for this task
@@ -47,4 +57,4 @@ export function playSound(playerName: string, sound: string) {
   });
 }
 
-export { taskController, taskInterfaces, Task, taskService, taskValidation, notifyOps, notifyPlayer };
+export { taskController, taskInterfaces, Task, taskService, taskValidation, notifyOps, notifyPlayer, broadcastMessage };

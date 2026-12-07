@@ -18,6 +18,7 @@ const leaguePhaseStateSchema = new mongoose.Schema<ILeaguePhaseStateDoc, ILeague
       enum: ['ACTIVE', 'COMPLETED', 'NOT_STARTED'],
       default: 'NOT_STARTED',
     },
+    openedAt: { type: Date, default: null },
   },
   {
     timestamps: true,

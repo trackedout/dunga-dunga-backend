@@ -4,6 +4,7 @@ import { ILeagueDoc } from './league.interfaces';
 import { PhaseState } from './league-phase.interfaces';
 import httpStatus from 'http-status';
 import { ApiError } from '../errors';
+import { formatDuration } from './league.phase-messages';
 
 export interface ILeaguePhase {
   phase: number;
@@ -41,10 +42,15 @@ export const getLeaguePhases = async (league: ILeagueDoc): Promise<ILeaguePhases
     .sort((a, b) => a.phase - b.phase)
     .map((p) => ({ phase: p.phase, start: p.start, end: p.end, state: stateOf.get(p.phase) ?? 'NOT_STARTED' }));
 
+  // Only a phase inside its window is being played: the next phase turns ACTIVE when the one before
+  // ends, which can be before its window starts, and a phase stays ACTIVE until its transition runs
+  const now = Date.now();
+  const playingPhases = phases.filter((p) => new Date(p.start).getTime() <= now && now < new Date(p.end).getTime());
+
   return {
     leagueSlug: league.slug,
     displayName: league.displayName,
-    activePhase: highestPhaseIn(phases, 'ACTIVE'),
+    activePhase: highestPhaseIn(playingPhases, 'ACTIVE'),
     leaderboardPhase: highestPhaseIn(phases, 'COMPLETED'),
     phases,
   };
@@ -93,7 +99,7 @@ export const assertLeagueIsInPhase = (league: PhaseSchedule, now: Date): void =>
     .filter((p) => new Date(p.start).getTime() > time)
     .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())[0];
   const message = next
-    ? `'${leagueName}' is between phases, phase ${next.phase} opens at ${new Date(next.start).toISOString()}`
+    ? `'${leagueName}' is between phases, phase ${next.phase} starts in ${formatDuration(new Date(next.start).getTime() - time)}`
     : `'${leagueName}' has played its last phase and can no longer be queued`;
   throw new ApiError(httpStatus.PRECONDITION_FAILED, message);
 };
