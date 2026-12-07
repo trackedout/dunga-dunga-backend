@@ -14,6 +14,7 @@ import leagueRoute from './league.route';
 import worldRoute from './world.route';
 import settingsRoute from './settings.route';
 import catalogRoute from './catalog.route';
+import leaderboardRoute from './leaderboard.route';
 import config from '../../config/config';
 
 const router = express.Router();
@@ -79,6 +80,10 @@ const defaultIRoute: IRoute[] = [
   {
     path: '/catalog',
     route: catalogRoute,
+  },
+  {
+    path: '/leaderboard',
+    route: leaderboardRoute,
   },
 ];
 

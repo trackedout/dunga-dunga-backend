@@ -42,7 +42,7 @@ No build script — Bun runs TypeScript directly.
 
 ## Deployment
 
-Auto-builds and redeploys on commit to `main`. Check status with:
+Auto-builds and redeploys any source changes regardless of commit state to burn (dev cluster). Check status with:
 ```bash
 kubectl --context=burn logs -n davybones deployments/dunga-dunga --tail 20
 ```
@@ -126,6 +126,7 @@ Season 2 started `2026-03-15T00:00:00Z`. Before this date, card events used full
 `src/app-public.ts` is a separate Express app exposed to the open internet. Currently serves:
 - `GET /ember/feed` — paginated run feed (supports `hasEvent` multi-filter). `runType` and `runInfo.runType` are the run's league slug (`metadata.slug`, null before slugs existed). Filters: `runType` is a league slug, a world slug (one season) or p/c/h; `phase` needs `league=<slug>` (the phase's window in that league's schedule)
 - `GET /ember/catalog/:slug` — a league's resolved catalog (cards, artifacts, items, lobby), read-only
+- `GET /ember/leaderboard?league=<slug>` — the competitive standings of a league, per phase and in total, ranked like the lobby leaderboard (`modules/leaderboard`, pure ranking in `leaderboard.ranking.ts`). Only phases 1..`leaderboardPhase` count; 400 when the league has no `tomes` scoring, 404 for an unknown league
 - `GET /ember/leagues` — every league (all states) with `slug`, `displayName`, `display`, `state`, `world`, `phases`; the website's badge and season data
 - `GET /v1/runs/:runId` — full run detail
 - `GET /v1/players/:name` — player scores + recent run stats + nemesis
