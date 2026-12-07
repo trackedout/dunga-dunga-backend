@@ -34,6 +34,7 @@ Import from `../utils`:
 |------|---------|
 | Type check | `bunx tsc --noEmit` |
 | Lint | `bun run lint` (note: eslint config warning is pre-existing, not a blocker) |
+| Tests | `NODE_ENV=test MONGODB_URL=mongodb://localhost:27017/dunga-dunga bun test src/modules/league` (needs a MongoDB you can write to, uses the `-test` database; skipped without `MONGODB_URL`) |
 | Dev public API (watch) | `bun run dev:public` |
 | Dev main API (watch) | `bun run dev` |
 
@@ -66,10 +67,15 @@ scores    # Minecraft scoreboards per player & run type
 players   # Known players with state, lastSeen, server, lastQueuedAt
 instances # Dungeon server instances with state, reservedBy, activePlayers
 tasks     # Distributed work queue
+leaguePhaseStates       # Runtime state of each league phase (ACTIVE, COMPLETED, NOT_STARTED)
+leaguePhaseStats        # Per player stats of a finished phase, the lobby leaderboard reads them
+leaguePhaseTransitions  # Progress of each phase end, one record per league and phase
+leaguePhaseAllocations  # The shards each player gets at a phase start, one row per league, phase and player
 ```
 
 Key indexes on `events`: `name`, `createdAt`, `metadata.run-id`, `metadata.run-type`, `player`.
 Key index on `claims`: `metadata.run-id`, `createdAt`.
+Partial index on `events`: `name`, `metadata.idempotency-key`, only for events that carry the key.
 
 Collections marked ignore in the frontend AGENTS.md (cardsBackup, configs, etc.) are legacy/internal — do not query them.
 
@@ -104,7 +110,11 @@ Season 2 started `2026-03-15T00:00:00Z`. Before this date, card events used full
 
 ## Leagues, phases and settings
 
-- A league's `phases` are its authored schedule; the state of each phase (`ACTIVE`/`COMPLETED`/`NOT_STARTED`) is runtime data in `leaguePhaseStates`, advanced by `league.phase-automation.ts`. `GET /v1/leagues/:slug/phases` merges the two; `GET /v1/leagues/phases/current` picks the scored league with an active phase, else the one whose schedule ended last (the lobby leaderboard reads it). The old `comp-season` and `phase-N` configs are gone
+- A league's `phases` are its authored schedule; the state of each phase (`ACTIVE`/`COMPLETED`/`NOT_STARTED`) is runtime data in `leaguePhaseStates`, advanced by the phase transition below. `GET /v1/leagues/:slug/phases` merges the two; `GET /v1/leagues/phases/current` picks the scored league with an active phase, else the one whose schedule ended last (the lobby leaderboard reads it). The old `comp-season` and `phase-N` configs are gone
+- A phase end is a phase transition (`league.phase-automation.ts`). The worker runner checks every 5 seconds, on its own loop apart from `worker.ts`, for each league with `phaseTransition.autoTransition` whose `ACTIVE` phase is past its `end`. Each end is one `leaguePhaseTransitions` record keyed by league and phase, with a status per step (the league's `phaseTransition.actions`, in order), so a crash resumes at the step that was running and a phase never ends twice. A runner holds a lease on the record (`league.phase-transition-record.ts`) and every write checks it, so a second worker is safe. A failed step retries with backoff, then marks the transition `FAILED`, stops that league's later transitions and posts to ops. `POST /v1/leagues/:slug/phases/transition` runs the check for one league now, and with `{ "retry": true }` first puts `FAILED` transitions back to running
+- `allocate-shards` stores its plan once per player in `leaguePhaseAllocations` (unique on league, phase, player), because the formula reads shard scores that applying changes. It reads `phaseTransition.allocation.type`: `ember-potential` runs the formula, `none` gives nothing, anything else fails the step. Each row is applied through `eventService.createEvent` with `metadata.idempotency-key`, and a row left `APPLYING` by a crash is checked against `hasProcessedEvent` before it is applied again. League code must create events only through `createEvent`, never `Event.create`: that skips `performTrade`, so nothing changes on a scoreboard. A test enforces it
+- `compute-stats` and `allocate-shards` skip `phaseTransition.excludedPlayers` (staff), and the lobby leaderboard reads `leaguePhaseStats` as it is, so excluded players are not stored. Rows computed before that still hold them
+- Scores change with an atomic `$inc` (`addToScore` in `event.service.ts`), because a player's own trade and a phase allocation can arrive together
 - `GET/POST /v1/settings` holds network-wide settings authored in the leagues repo (`src/settings/server.ts`, slug `server`): `defaultRunMode`, `lobby` (`world`, `showLeaderboard`, `showTots`) and `leagues` (`practice`, `hardcore`, `advancements`, `shopRewriteCompetitive`, `phaseFilter`; the website no longer reads `phaseFilter`, its phase filters name their league with `league=<slug>`). Read them with `getServerSettings()`, never hardcode those slugs
 - `GET /v1/catalog`, `GET /v1/catalog/:slug` and `POST /v1/catalog` (upsert, replaces the document) hold one resolved catalog per league, authored in the specs repo (`out/catalog/<league-slug>.json`): `cards`, `artifacts` and `items` keyed `<namespace>:<KEY>` plus the league's `lobby` list (actions `open-deck`, `queue`, `show-collection`). The league must exist and the lobby shapes are validated; NBT `tag`s are stored as they come. The internal API accepts bodies up to 1mb for these documents
 - On-demand sandboxes are only for worlds with restic storage; `s3-zip` worlds get a 409
