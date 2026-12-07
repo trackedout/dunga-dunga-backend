@@ -21,7 +21,6 @@ import { Score } from './modules/score';
 import Config from './modules/config/config.model';
 import { getLeagueByRunType, getLeagueBySlug, getServerSpec } from './modules/league/league.service';
 import { ISingleScoreboardItem } from './modules/league/league.interfaces';
-import { checkPhaseTransitions } from './modules/league/league.phase-automation';
 import { partyPlayersOf, releasePartyMembersFromClaim } from './modules/party/party.service';
 import {
   isBuilders,
@@ -1482,12 +1481,6 @@ const runWorker = async () => {
     mergeActive = false;
     return {};
   });
-
-  try {
-    await withContext('check-phase-transitions', () => checkPhaseTransitions());
-  } catch (e: any) {
-    logger.error(`Failed to check phase transitions: ${e.message}`);
-  }
 };
 
 const worker = {

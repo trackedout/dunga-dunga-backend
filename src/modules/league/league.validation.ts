@@ -6,6 +6,15 @@ export const getLeagueBySlug = {
   }),
 };
 
+export const transitionPhases = {
+  params: Joi.object().keys({
+    slug: Joi.string().required(),
+  }),
+  body: Joi.object().keys({
+    retry: Joi.boolean(),
+  }),
+};
+
 // DEPRECATED: moved to the world. Still accepted until the cluster is migrated
 const builders = Joi.object().keys({
   players: Joi.array().items(Joi.string()),

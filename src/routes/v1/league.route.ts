@@ -30,6 +30,10 @@ router
   .get(validate(leagueValidation.getLeagueBySlug), leagueController.getPhases);
 
 router
+  .route('/:slug/phases/transition')
+  .post(validate(leagueValidation.transitionPhases), leagueController.transitionPhases);
+
+router
   .route('/:slug/server-spec')
   .get(validate(leagueValidation.getLeagueBySlug), leagueController.getServerSpec);
 
@@ -199,6 +203,38 @@ export default router;
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/LeaguePhases'
+ *       "404":
+ *         description: League not found
+ */
+
+/**
+ * @swagger
+ * /leagues/{slug}/phases/transition:
+ *   post:
+ *     summary: End the league's phases that are over
+ *     description: >
+ *       Runs the phase transition check for this league now instead of waiting for the worker.
+ *       Repeating it is safe, a phase ends once. With `retry` the transitions that ran out of
+ *       attempts are put back to running first. Returns every transition record of the league.
+ *     operationId: transitionLeaguePhases
+ *     tags: [Leagues]
+ *     parameters:
+ *       - in: path
+ *         name: slug
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               retry:
+ *                 type: boolean
+ *     responses:
+ *       "200":
+ *         description: OK
  *       "404":
  *         description: League not found
  */

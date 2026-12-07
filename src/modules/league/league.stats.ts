@@ -13,7 +13,7 @@ const countEvents = (eventName: string) => ({
 
 /**
  * Computes player stats for one league phase by aggregating the events of the
- * league's own runs, and replaces the `leaguePhaseStats` documents of that
+ * league's own runs, without the league's excluded players, and replaces the `leaguePhaseStats` documents of that
  * league and phase with the result.
  */
 export async function computePhaseStats(
@@ -36,10 +36,15 @@ export async function computePhaseStats(
       `(${startDate.toISOString()} to ${endDate.toISOString()})`
   );
 
+  // Excluded players (staff and builders) get no stats, so they cannot take a place on the leaderboard
+  // that reads these rows, or shift the real players down
+  const excludedPlayers = league.phaseTransition?.excludedPlayers ?? [];
+
   const pipeline = [
     {
       $match: {
         server: { $regex: /d[0-9]{3}|lobby/ },
+        player: { $nin: excludedPlayers },
         createdAt: { $gte: startDate, $lt: endDate },
         $or: [
           { name: { $regex: /^game-(won|lost)$/ } },

@@ -3,6 +3,8 @@ import { Request, Response } from 'express';
 import catchAsync from '../utils/catchAsync';
 import * as leagueService from './league.service';
 import * as leaguePhases from './league.phases';
+import LeaguePhaseTransition from './league-phase-transition.model';
+import { checkPhaseTransitions, defaultTransitionDeps, retryPhaseTransitions } from './league.phase-automation';
 
 // GET /leagues returns ALL leagues (not just active). The lobby + agronet
 // caches resolve leagues by slug/runTypeId and must see completed leagues so
@@ -60,6 +62,26 @@ export const getPhases = catchAsync(async (req: Request, res: Response) => {
     return;
   }
   res.send(await leaguePhases.getLeaguePhases(league));
+});
+
+// POST /leagues/:slug/phases/transition — ends the league's phases that are over now, instead of waiting for the
+// worker's next check, and with `retry` first puts failed transitions back to running. Safe to repeat
+export const transitionPhases = catchAsync(async (req: Request, res: Response) => {
+  const slug = req.params['slug'] as string;
+  const league = await leagueService.getLeagueBySlug(slug);
+  if (!league) {
+    res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'League not found' });
+    return;
+  }
+
+  let retried = 0;
+  if (req.body?.retry) {
+    retried = await retryPhaseTransitions(slug);
+  } else {
+    await checkPhaseTransitions(defaultTransitionDeps(), slug);
+  }
+  const transitions = await LeaguePhaseTransition.find({ leagueSlug: slug }).sort({ fromPhase: 1 }).lean().exec();
+  res.send({ leagueSlug: slug, retried, transitions });
 });
 
 // GET /leagues/phases/current — the phases of the competitive league the lobby shows

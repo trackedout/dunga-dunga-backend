@@ -1188,24 +1188,33 @@ async function performTrade(eventBody: NewCreatedEvent) {
     return;
   }
 
-  let targetScore = await Score.findOne({
-    player: playerName,
-    slug: league.slug,
-    key: targetScoreboard,
-  }).exec();
-  if (!targetScore) {
-    await Score.create({
-      player: playerName,
-      slug: league.slug,
-      key: targetScoreboard,
-      value: targetCount,
-    });
-  } else {
-    await targetScore.updateOne({
-      value: targetScore.value + targetCount,
-    });
+  await addToScore(playerName, league.slug, targetScoreboard, targetCount);
+}
+
+const MONGO_DUPLICATE_KEY = 11000;
+
+// An atomic increment, so concurrent trades (a player's own and a phase allocation) cannot overwrite each other.
+// Two upserts racing to create the score collide on the unique index, and the loser then increments the winner's
+async function addToScore(player: string, slug: string, key: string, amount: number) {
+  const increment = () => Score.updateOne({ player, slug, key }, { $inc: { value: amount } }, { upsert: true }).exec();
+  try {
+    await increment();
+  } catch (e: any) {
+    if (e?.code !== MONGO_DUPLICATE_KEY) {
+      throw e;
+    }
+    await increment();
   }
 }
+
+/**
+ * Whether an event with this name and idempotency key was created and processed without failing.
+ * A failed attempt is stored with the same key, so it does not count
+ */
+export const hasProcessedEvent = async (name: string, idempotencyKey: string): Promise<boolean> => {
+  const found = await Event.exists({ name, 'metadata.idempotency-key': idempotencyKey, processingFailed: { $ne: true } });
+  return found !== null;
+};
 
 async function updateCardVisibility(eventBody: NewCreatedEvent) {
   const playerName = eventBody.player;
