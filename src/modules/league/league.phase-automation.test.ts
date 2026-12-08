@@ -87,6 +87,7 @@ describeWithDatabase('phase transition', () => {
     const ops: string[] = [];
     const broadcasts: string[] = [];
     const told: string[] = [];
+    const announced: string[] = [];
     const deps: import('./league.phase-automation').TransitionDeps = {
       ...modules.automation.defaultTransitionDeps(),
       now: () => clock.now,
@@ -100,9 +101,10 @@ describeWithDatabase('phase transition', () => {
       notifyOps: async (message: string) => ops.push(message),
       broadcast: async (message: string) => broadcasts.push(message),
       tellPlayer: async (player: string, message: string) => told.push(`${player}: ${message}`),
+      announceOnDiscord: async (announcement: { title: string }) => announced.push(announcement.title),
       ...overrides,
     };
-    return { deps, clock, created, ops, broadcasts, told };
+    return { deps, clock, created, ops, broadcasts, told, announced };
   }
 
   const transitionOf = (slug: string, fromPhase: number) =>
@@ -263,6 +265,16 @@ describeWithDatabase('phase transition', () => {
     await modules.automation.checkPhaseTransitions(deps, slug);
 
     expect(broadcasts).toEqual([`[${slug}] Phase 1 has ended. Queueing is closed until phase 2 starts in 1 hour`]);
+  });
+
+  it('announces on Discord once that a phase has ended and the next one has started', async () => {
+    const slug = await createLeague([]);
+    const first = fakeDeps({ workerId: 'worker-1' });
+    const second = fakeDeps({ workerId: 'worker-2' });
+
+    await Promise.all([modules.automation.checkPhaseTransitions(first.deps, slug), modules.automation.checkPhaseTransitions(second.deps, slug)]);
+
+    expect([...first.announced, ...second.announced].sort()).toEqual([`${slug}: Phase 1 has ended`, `${slug}: Phase 2 has started`]);
   });
 
   it('opens the first phase of a league that has no phase state yet, and tells players once', async () => {

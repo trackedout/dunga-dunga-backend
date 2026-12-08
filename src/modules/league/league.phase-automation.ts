@@ -12,6 +12,7 @@ import { allocateShards, countFailedAllocations, isPlayerInDungeon, resetFailedA
 import { publishLeaderboard } from './league.publish-leaderboard';
 import { broadcastToPlayers, tellPlayer } from './league.notify-players';
 import { phaseEndedMessage, phaseOpenedMessage, phaseResultsMessage, shardsGivenMessage } from './league.phase-messages';
+import { PhaseAnnouncement, announceOnDiscord, phaseEndedAnnouncement, phaseStartedAnnouncement } from './league.phase-discord';
 import {
   LeaseLostError,
   acquireLease,
@@ -40,6 +41,7 @@ export interface TransitionDeps {
   notifyOps: (message: string) => Promise<unknown>;
   broadcast: (message: string) => Promise<unknown>;
   tellPlayer: (player: string, message: string) => Promise<unknown>;
+  announceOnDiscord: (announcement: PhaseAnnouncement) => Promise<unknown>;
 }
 
 export const defaultTransitionDeps = (): TransitionDeps => ({
@@ -52,6 +54,7 @@ export const defaultTransitionDeps = (): TransitionDeps => ({
   notifyOps: (message) => notifyOps(message, 'lobby'),
   broadcast: broadcastToPlayers,
   tellPlayer,
+  announceOnDiscord,
 });
 
 interface StepContext {
@@ -161,6 +164,7 @@ async function transitionLeague(league: ILeagueDoc, deps: TransitionDeps): Promi
   if (isNew) {
     await tellStaff(deps, `[${league.slug}] Phase ${ended.phase} has ended, running ${stepNames.join(', ') || 'no steps'}`);
     await quietly(deps.broadcast(phaseEndedMessage(leagueName(league), ended.phase, next, deps.now())));
+    await quietly(deps.announceOnDiscord(phaseEndedAnnouncement(leagueName(league), ended.phase, next, deps.now(), league.display?.colour)));
   }
 
   const opened = await LeaguePhaseTransition.findOne({ leagueSlug: league.slug, fromPhase: ended.phase }).exec();
@@ -194,6 +198,8 @@ async function openStartedPhase(league: ILeagueDoc, deps: TransitionDeps): Promi
     logger.info(`[phase-automation] League "${league.slug}" phase ${started.phase} has started`);
     await tellStaff(deps, `[${league.slug}] Phase ${started.phase} has started`);
     await quietly(deps.broadcast(phaseOpenedMessage(leagueName(league), started, deps.now())));
+    const isFirstPhase = league.phases.every((p) => p.phase >= started.phase);
+    await quietly(deps.announceOnDiscord(phaseStartedAnnouncement(leagueName(league), started, isFirstPhase, league.display?.colour)));
   }
 }
 
@@ -355,7 +361,7 @@ async function warnAboutFailedAllocations(step: ITransitionStep, transition: ILe
 
 const leagueName = (league: ILeagueDoc): string => league.displayName ?? league.slug;
 
-// Player messages are best effort, a lost one must not stop the transition
+// Player and Discord messages are best effort, a lost one must not stop the transition
 const quietly = (message: Promise<unknown>): Promise<unknown> =>
   message.catch((e) => logger.error(`[phase-automation] Could not message players: ${e}`));
 
