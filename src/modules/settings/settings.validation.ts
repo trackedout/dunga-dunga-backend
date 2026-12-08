@@ -12,6 +12,7 @@ export const upsertSettings = {
   body: Joi.object().keys({
     slug,
     defaultRunMode: slug,
+    primaryLeague: Joi.string().pattern(/^[a-z0-9-]+$/),
     lobby: Joi.object()
       .keys({
         world: slug,

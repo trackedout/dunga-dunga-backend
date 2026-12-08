@@ -92,6 +92,16 @@ export const getCurrentPhases = catchAsync(async (_req: Request, res: Response) 
   res.send(phases);
 });
 
+// GET /leagues/phases/primary — the phases of the settings' primaryLeague, which the proxy advertises
+export const getPrimaryPhases = catchAsync(async (_req: Request, res: Response) => {
+  const phases = await leaguePhases.getPrimaryLeaguePhases();
+  if (!phases) {
+    res.status(httpStatus.NOT_FOUND).send({ code: 404, message: 'The settings name no primary league' });
+    return;
+  }
+  res.send(phases);
+});
+
 export const upsertLeague = catchAsync(async (req: Request, res: Response) => {
   const league = await leagueService.upsertLeague(req.body);
   res.status(httpStatus.OK).send(league);

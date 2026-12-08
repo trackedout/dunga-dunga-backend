@@ -22,6 +22,10 @@ router
   .get(leagueController.getCurrentPhases);
 
 router
+  .route('/phases/primary')
+  .get(leagueController.getPrimaryPhases);
+
+router
   .route('/:slug')
   .get(validate(leagueValidation.getLeagueBySlug), leagueController.getLeagueBySlug);
 
@@ -180,6 +184,25 @@ export default router;
  *               $ref: '#/components/schemas/LeaguePhases'
  *       "404":
  *         description: No scored league has a phase schedule
+ */
+
+/**
+ * @swagger
+ * /leagues/phases/primary:
+ *   get:
+ *     summary: Get the phases of the primary league
+ *     description: The phases of the league the settings name as primaryLeague, which the proxy advertises in the server list
+ *     operationId: leaguePhasesPrimary
+ *     tags: [Leagues]
+ *     responses:
+ *       "200":
+ *         description: OK
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/LeaguePhases'
+ *       "404":
+ *         description: The settings name no primary league, or it does not exist
  */
 
 /**

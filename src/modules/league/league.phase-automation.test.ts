@@ -302,6 +302,18 @@ describeWithDatabase('phase transition', () => {
     ]);
   });
 
+  it('serves the phases of the league the settings name as primary', async () => {
+    const slug = await createLeague([]);
+    const settings = mongoose.connection.db!.collection('settings');
+    await settings.deleteMany({ slug: 'server' });
+    await settings.insertOne({ slug: 'server', defaultRunMode: slug, primaryLeague: slug });
+
+    const phases = await modules.phases.getPrimaryLeaguePhases();
+    await settings.deleteMany({ slug: 'server' });
+
+    expect([phases?.leagueSlug, phases?.phases.length]).toEqual([slug, 3]);
+  });
+
   it('reports no active phase in the break before the next phase opens', async () => {
     const slug = await createLeague([]);
     await mongoose.connection.db!.collection('leagues').updateOne({ slug }, { $set: { 'phases.1.start': '2098-01-01T00:00:00Z' } });

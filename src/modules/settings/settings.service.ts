@@ -10,6 +10,7 @@ export const SERVER_SETTINGS_SLUG = 'server';
 
 const leagueReferences = (settings: ISettings): Record<string, string> => ({
   defaultRunMode: settings.defaultRunMode,
+  ...(settings.primaryLeague ? { primaryLeague: settings.primaryLeague } : {}),
   ...Object.fromEntries(Object.entries(settings.leagues).map(([role, slug]) => [`leagues.${role}`, slug])),
 });
 

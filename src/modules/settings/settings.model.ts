@@ -26,6 +26,7 @@ const settingsSchema = new mongoose.Schema<ISettingsDoc, ISettingsModel>(
   {
     slug: { type: String, required: true, unique: true, trim: true },
     defaultRunMode: { type: String, required: true },
+    primaryLeague: { type: String },
     lobby: { type: lobbySchema, required: true },
     leagues: { type: leaguesSchema, required: true },
   },

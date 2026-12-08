@@ -27,6 +27,8 @@ export interface ISettings {
   slug: string;
   // The run mode of players who have not picked one
   defaultRunMode: string;
+  // The league the network advertises, e.g. in the server list description. Unset until synced
+  primaryLeague?: string;
   lobby: ISettingsLobby;
   leagues: ISettingsLeagues;
 }

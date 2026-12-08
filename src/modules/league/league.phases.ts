@@ -5,6 +5,7 @@ import { PhaseState } from './league-phase.interfaces';
 import httpStatus from 'http-status';
 import { ApiError } from '../errors';
 import { formatDuration } from './league.phase-messages';
+import { SERVER_SETTINGS_SLUG, getSettingsBySlug } from '../settings/settings.service';
 
 export interface ILeaguePhase {
   phase: number;
@@ -64,6 +65,13 @@ export const getCurrentCompetitiveLeaguePhases = async (): Promise<ILeaguePhases
   const candidates = await Promise.all(leagues.map(getLeaguePhases));
   const byLatestEnd = candidates.sort((a, b) => lastEnd(b) - lastEnd(a));
   return byLatestEnd.find((c) => c.activePhase !== null) ?? byLatestEnd[0] ?? null;
+};
+
+// The league the settings name as primaryLeague. Null when they name none or it does not exist
+export const getPrimaryLeaguePhases = async (): Promise<ILeaguePhases | null> => {
+  const settings = await getSettingsBySlug(SERVER_SETTINGS_SLUG);
+  const league = settings?.primaryLeague ? await League.findOne({ slug: settings.primaryLeague }).exec() : null;
+  return league ? getLeaguePhases(league) : null;
 };
 
 export interface IPhaseFilter {
