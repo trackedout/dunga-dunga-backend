@@ -5,7 +5,7 @@ import LeaguePhaseStats from './league-phase-stats.model';
 
 // Tomes submitted to the shop are counted from trade-requested events, which
 // name the scoreboard they spent from.
-const TOMES_SCOREBOARD = 'do2.lifetime.escaped.tomes';
+export const TOMES_SCOREBOARD = 'do2.lifetime.escaped.tomes';
 
 const countEvents = (eventName: string) => ({
   $sum: { $cond: [{ $eq: ['$name', eventName] }, 1, 0] },

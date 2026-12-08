@@ -33,6 +33,11 @@ describe('assertLeagueIsInPhase', () => {
     expect(queueAt('2026-02-01T00:00:00Z')).toThrow("'Test Season' has played its last phase and can no longer be queued");
   });
 
+  it('names the action that is no longer possible after the last phase', () => {
+    const submitAt = () => assertLeagueIsInPhase(league, new Date('2026-02-01T00:00:00Z'), 'have tomes submitted');
+    expect(submitAt).toThrow("'Test Season' has played its last phase and can no longer have tomes submitted");
+  });
+
   it('allows queueing a league without phases', () => {
     expect(queueAt('2026-02-01T00:00:00Z', [])).not.toThrow();
   });

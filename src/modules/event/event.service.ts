@@ -21,6 +21,7 @@ import { assertPlayerCanPlayDraft, getLeagueBySlug, getActiveLeagues, getDungeon
 import { isBuilders, isDungeon, isSandbox } from '../server';
 import { ISingleScoreboardItem, ILeagueDoc } from '../league/league.interfaces';
 import { assertLeagueIsInPhase } from '../league/league.phases';
+import { TOMES_SCOREBOARD } from '../league/league.stats';
 import { getEventMetadata, getMapValue } from '../utils';
 import { sendBugReportToDiscord } from './discordBugReporter';
 import { executeLeagueEventHandlers } from '../league/league.event-handler';
@@ -1078,6 +1079,10 @@ async function performTrade(eventBody: NewCreatedEvent) {
   }
 
   const sourceScoreboard = metadata.get('source-scoreboard');
+  // Tomes are scored per phase, so they are accepted only inside a phase's window
+  if (sourceScoreboard === TOMES_SCOREBOARD) {
+    assertLeagueIsInPhase(league, new Date(), 'have tomes submitted');
+  }
   const sourceInversionScoreboard = metadata.get('source-inversion-scoreboard');
   const sourceCount = parseInt(metadata.get('source-count'));
   let targetScoreboard = metadata.get('target-scoreboard');
