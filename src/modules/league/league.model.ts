@@ -174,6 +174,17 @@ const partySchema = new mongoose.Schema(
   { _id: false }
 );
 
+const warmWindowSchema = new mongoose.Schema(
+  {
+    start: { type: String, required: true },
+    end: { type: String, required: true },
+    burst: { type: Number, required: true, min: 0 },
+    minSustain: { type: Number, required: true, min: 0 },
+    clusters: { type: [String], enum: ['dev', 'prod'], default: undefined },
+  },
+  { _id: false }
+);
+
 const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
   {
     slug: {
@@ -245,6 +256,10 @@ const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
     party: {
       type: partySchema,
       default: () => ({}),
+    },
+    warmPool: {
+      type: [warmWindowSchema],
+      default: undefined,
     },
     phases: {
       type: [phaseConfigSchema],

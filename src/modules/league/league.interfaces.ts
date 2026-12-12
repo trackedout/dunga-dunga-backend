@@ -220,6 +220,24 @@ export interface ILeagueParty {
   maxPlayers: number;
 }
 
+// --- Warm Pool ---
+
+// A time window in which Fargate dungeons are kept running unused, so the players who queue at once do not
+// wait for a cold start. When the window opens the pool tops up to `burst` unused dungeons, from then on it
+// keeps at least `minSustain` unused, replacing a dungeon a player takes. The windows of a league share one
+// pool, so a dungeon is kept across windows that follow each other and ends when no window is open
+export type WarmPoolCluster = 'dev' | 'prod';
+
+export interface IWarmWindow {
+  // ISO times, the window is open from start until end
+  start: string;
+  end: string;
+  burst: number;
+  minSustain: number;
+  // The clusters that launch for the window, every cluster gets the league document. Unset is every cluster
+  clusters?: WarmPoolCluster[];
+}
+
 // --- Join Policy ---
 
 export type JoinPolicy = 'auto' | 'open' | 'invite-only' | 'approval';
@@ -257,6 +275,8 @@ export interface ILeague {
   server?: ILeagueServer;
 
   party?: ILeagueParty;
+
+  warmPool?: IWarmWindow[];
 
   phases: IPhaseConfig[];
 

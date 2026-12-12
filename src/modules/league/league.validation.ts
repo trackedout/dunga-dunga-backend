@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { MAX_WARM_POOL_COUNT } from '../warmPool/warm-pool.limits';
 
 export const getLeagueBySlug = {
   params: Joi.object().keys({
@@ -32,6 +33,24 @@ const phase = Joi.object().keys({
   end: Joi.string().required(),
 });
 
+// The counts are capped by the Fargate concurrency limit of the worker
+const warmWindow = Joi.object().keys({
+  start: Joi.date().iso().raw().required(),
+  end: Joi.date().iso().raw().greater(Joi.ref('start')).required(),
+  burst: Joi.number().integer().min(0).max(MAX_WARM_POOL_COUNT).required(),
+  minSustain: Joi.number().integer().min(0).max(MAX_WARM_POOL_COUNT).required(),
+  clusters: Joi.array().items(Joi.string().valid('dev', 'prod')).min(1).unique(),
+});
+
+// The burst of a window is recorded by its start, so the starts differ
+const warmPool = Joi.array()
+  .items(warmWindow)
+  .custom((windows: { start: string }[], helpers) => {
+    const starts = windows.map((window) => new Date(window.start).getTime());
+    return new Set(starts).size === starts.length ? windows : helpers.error('any.invalid');
+  })
+  .messages({ 'any.invalid': '{{#label}} has two windows that start together' });
+
 export const upsertLeague = {
   body: Joi.object().keys({
     slug: Joi.string().required(),
@@ -56,6 +75,7 @@ export const upsertLeague = {
       minPlayers: Joi.number().integer().min(1).required(),
       maxPlayers: Joi.number().integer().min(Joi.ref('minPlayers')).required(),
     }),
+    warmPool,
     phases: Joi.array().items(phase),
     phaseTransition: Joi.object(),
     scoring: Joi.object().allow(null),

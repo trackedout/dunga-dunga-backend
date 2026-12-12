@@ -8,6 +8,7 @@ const envVarsSchema = Joi.object()
     PUBLIC_PORT: Joi.number().default(3001),
     MONGODB_URL: Joi.string().required().description('Mongo DB url'),
     PUBLIC_CORS_ORIGINS: Joi.string().description('Comma-separated allowed origins for public API'),
+    FARGATE_DUNGEON_SLOTS: Joi.number().integer().min(0).max(100).description('How many d7xx names have a dXXX-ecs endpoint, from d700'),
   })
   .unknown();
 
@@ -29,6 +30,8 @@ const config = {
       poolSize: 50,
     },
   },
+  // Unset keeps the whole d700-d799 range, the charts set it to the cluster's ecsReplicas
+  fargateDungeonSlots: envVars.FARGATE_DUNGEON_SLOTS as number | undefined,
   publicCorsOrigins: envVars.PUBLIC_CORS_ORIGINS ? (envVars.PUBLIC_CORS_ORIGINS as string).split(',').map((s: string) => s.trim()) : [],
 };
 

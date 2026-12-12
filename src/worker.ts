@@ -19,7 +19,7 @@ import { cardService } from './modules/card';
 import { eventService } from './modules/event';
 import { Score } from './modules/score';
 import Config from './modules/config/config.model';
-import { getLeagueByRunType, getLeagueBySlug, getServerSpec } from './modules/league/league.service';
+import { getLeagueByRunType } from './modules/league/league.service';
 import { ISingleScoreboardItem } from './modules/league/league.interfaces';
 import { partyPlayersOf, releasePartyMembersFromClaim } from './modules/party/party.service';
 import {
@@ -27,8 +27,15 @@ import {
   isFargateDungeon,
   FARGATE_DUNGEON_NAME_REGEX,
   K3S_DUNGEON_NAME_REGEX,
-  FARGATE_DUNGEON_RANGE,
+  MAX_CONCURRENT_FARGATE_DUNGEONS,
 } from './modules/server';
+import {
+  allocateFargateDungeonNames,
+  countActiveFargateDungeons,
+  countUnregisteredWarmLaunches,
+  createFargateLaunchTask,
+} from './modules/server/fargate.service';
+import { getWarmPoolDungeonNames } from './modules/warmPool/warm-pool.reconcile';
 
 async function checkIfIpIsReachableWithRetry(
   ip: string,
@@ -865,22 +872,13 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
     `Fargate launch proceeding for ${playerName}: ${matchingRebuilding.length} rebuilding d8xx (type '${dungeonType}') < ${playersNeedingThisType} queued player(s)`
   );
 
-  // Check concurrency limit (max 10 Fargate dungeons at once)
-  const activeFargateDungeons = await DungeonInstance.countDocuments({
-    name: { $regex: FARGATE_DUNGEON_NAME_REGEX },
-    state: {
-      $in: [
-        InstanceStates.AVAILABLE,
-        InstanceStates.RESERVED,
-        InstanceStates.AWAITING_PLAYER,
-        InstanceStates.IN_USE,
-        InstanceStates.UNREACHABLE,
-      ],
-    },
-  });
+  // Check concurrency limit. Warm dungeons that are still booting count, they are not instances yet
+  const activeFargateDungeons = (await countActiveFargateDungeons()) + (await countUnregisteredWarmLaunches());
 
-  if (activeFargateDungeons >= 20) {
-    logger.warn(`Cannot launch Fargate dungeon for ${playerName}: already at concurrency limit (${activeFargateDungeons}/10)`);
+  if (activeFargateDungeons >= MAX_CONCURRENT_FARGATE_DUNGEONS) {
+    logger.warn(
+      `Cannot launch Fargate dungeon for ${playerName}: already at concurrency limit (${activeFargateDungeons}/${MAX_CONCURRENT_FARGATE_DUNGEONS})`
+    );
     return;
   }
 
@@ -906,7 +904,7 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
   }
 
   // Allocate next available dungeon name in d700-d799 range
-  const dungeonName = await allocateFargateDungeonName();
+  const [dungeonName] = await allocateFargateDungeonNames(1);
   if (!dungeonName) {
     logger.error(`Cannot allocate Fargate dungeon name for ${playerName}: all d700-d799 slots in use`);
     await notifyOps(`Failed to allocate Fargate dungeon for ${playerName}: all d700-d799 slots exhausted`);
@@ -926,101 +924,16 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
     '<gray>This will take about 2 minutes. Please wait!'
   );
 
-  // Set dungeon-type config so the dungeon knows what type it should be
-  await Config.findOneAndUpdate(
-    { entity: dungeonName, key: 'dungeon-type' },
-    { entity: dungeonName, key: 'dungeon-type', value: dungeonType },
-    { upsert: true, new: true }
-  );
-
-  logger.info(`Set dungeon-type config for ${dungeonName} to ${dungeonType}`);
-
-  // The league slug identifies the run's league (several leagues can play one
-  // world, e.g. do2-s2-comp and do2-s2-practice). Thread it through so the
-  // entrypoint can fetch GET /leagues/<slug>/server-spec. Fall back to the
-  // dungeonType when a claim predates slug metadata.
-  const leagueSlug = metadata.get('slug') || dungeonType;
-  await Config.findOneAndUpdate(
-    { entity: dungeonName, key: 'league-slug' },
-    { entity: dungeonName, key: 'league-slug', value: leagueSlug },
-    { upsert: true, new: true }
-  );
-
-  // Resolve mc-version from the league's world spec. It must be known BEFORE
-  // launch because ecs.go injects it as the container VERSION env (the MC
-  // version can't change after the task starts). The world slug is passed on so
-  // the dungeon reports which world it loaded; leagues without a world have none
-  const league = await getLeagueBySlug(leagueSlug);
-  const serverSpec = league ? await getServerSpec(league) : null;
-  if (!serverSpec) {
-    throw new Error(`Cannot launch ${dungeonName} for ${playerName}: league '${leagueSlug}' has no server spec (unknown league or world)`);
-  }
-  const mcVersion = serverSpec.minecraft?.version;
-
-  // Create task for job-scheduler to pick up
-  const taskArgs = [
-    `launch-ecs-dungeon-${env}`,
+  await createFargateLaunchTask({
     dungeonName,
-    `player=${playerName}`,
-    `dungeon-type=${dungeonType}`,
-    `league-slug=${leagueSlug}`,
-  ];
-  if (league?.world) {
-    taskArgs.push(`world-slug=${league.world}`);
-  }
-  if (mcVersion) {
-    taskArgs.push(`mc-version=${mcVersion}`);
-  }
-
-  await Task.create({
-    server: 'job-scheduler',
-    type: 'launch-ecs-dungeon',
-    state: 'SCHEDULED',
-    targetPlayer: playerName,
-    arguments: taskArgs,
-    sourceIP: '127.0.0.1',
+    dungeonType,
+    // Fall back to the dungeonType when a claim predates slug metadata
+    leagueSlug: metadata.get('slug') || dungeonType,
+    playerName,
   });
 
   // Prevent the player from re-queueing immediately if they leave (capacity already allocated)
   await takeLock('queue-cooldown', playerName, 60);
-}
-
-async function allocateFargateDungeonName(): Promise<string | null> {
-  // Find next available dungeon name in d700-d799 range
-  const existingDungeons = await DungeonInstance.find({
-    name: { $regex: FARGATE_DUNGEON_NAME_REGEX },
-  })
-    .select('name')
-    .lean();
-
-  const usedNumbers = new Set(existingDungeons.map((d) => parseInt(d.name.substring(1))));
-
-  // Also check for pending launch tasks to avoid race conditions
-  const pendingLaunches = await Task.find({
-    type: 'launch-ecs-dungeon',
-    state: { $in: ['SCHEDULED', 'IN_PROGRESS'] },
-  })
-    .select('arguments')
-    .lean();
-
-  pendingLaunches.forEach((task) => {
-    if (task.arguments && task.arguments.length >= 2) {
-      const dungeonName = task.arguments[1];
-      if (dungeonName && isFargateDungeon(dungeonName)) {
-        usedNumbers.add(parseInt(dungeonName.substring(1)));
-      }
-    }
-  });
-
-  // Find first available slot
-  const { prefix, start, count } = FARGATE_DUNGEON_RANGE;
-  for (let i = start; i < start + count; i++) {
-    if (!usedNumbers.has(i)) {
-      return `${prefix}${i}`;
-    }
-  }
-
-  return null;
 }
 
 async function terminateFargateDungeonIfNeeded(dungeon: IInstanceDoc) {
@@ -1061,21 +974,33 @@ async function terminateFargateDungeonIfNeeded(dungeon: IInstanceDoc) {
   await dungeon.deleteOne();
 }
 
-async function terminateIdleFargateDungeons() {
+export async function terminateIdleFargateDungeons() {
   const idleCutoffDate = new Date();
   idleCutoffDate.setMinutes(idleCutoffDate.getMinutes() - 5);
+
+  // Warm pool dungeons wait for players on purpose, until the pool's keep time is over
+  const warmPoolDungeonNames = await getWarmPoolDungeonNames();
 
   // Find Fargate dungeons idle for >5 minutes in non-active states
   // Note: UNREACHABLE dungeons are handled by degradeDungeon() and don't need termination
   const idleFargateDungeons = await DungeonInstance.find({
     name: { $regex: FARGATE_DUNGEON_NAME_REGEX },
-    state: {
-      $in: [InstanceStates.AVAILABLE, InstanceStates.RESERVED],
-    },
     $or: [
-      { healthySince: { $lte: idleCutoffDate } },
-      { unhealthySince: { $lte: idleCutoffDate } },
-      { reservedDate: { $lte: idleCutoffDate } },
+      {
+        state: InstanceStates.AVAILABLE,
+        name: { $nin: [...warmPoolDungeonNames] },
+        $or: [
+          { healthySince: { $lte: idleCutoffDate } },
+          { unhealthySince: { $lte: idleCutoffDate } },
+          { reservedDate: { $lte: idleCutoffDate } },
+        ],
+      },
+      {
+        // A reserved dungeon is idle since its reservation. It can have been healthy for much longer
+        // (a warm pool dungeon waits for its player), which says nothing about how long the player had
+        state: InstanceStates.RESERVED,
+        $or: [{ unhealthySince: { $lte: idleCutoffDate } }, { reservedDate: { $lte: idleCutoffDate } }],
+      },
     ],
   });
 

@@ -4,6 +4,7 @@ import config from './config/config';
 import logger from './modules/logger/logger';
 import { withContext } from './modules/logger';
 import { checkPhaseTransitions } from './modules/league/league.phase-automation';
+import { reconcileWarmPools } from './modules/warmPool/warm-pool.reconcile';
 
 function sleep(ms: number) {
   return new Promise((resolve) => {
@@ -36,11 +37,23 @@ async function runPhaseTransitions() {
   runPhaseTransitions();
 }
 
+// Own loop, so a slow step of the worker does not delay the launch of the warm pool
+async function runWarmPools() {
+  try {
+    await withContext('reconcile-warm-pools', () => reconcileWarmPools());
+  } catch (err) {
+    logger.error('Error reconciling warm pools:', err);
+  }
+  await sleep(5000);
+  runWarmPools();
+}
+
 mongoose.connect(config.mongoose.url).then(() => {
   logger.info('Connected to MongoDB');
 
   runWorker();
   runPhaseTransitions();
+  runWarmPools();
 });
 
 const exitHandler = () => {

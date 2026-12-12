@@ -12,7 +12,8 @@ import ApiError from '../errors/ApiError';
 export const upsertLeague = async (league: ILeague): Promise<ILeagueDoc> => {
   const existing = await League.findOne({ slug: league.slug }).exec();
   if (existing) {
-    Object.assign(existing, league);
+    // A spec without a warm pool turns the pool off, Object.assign alone would keep the stored one
+    Object.assign(existing, { warmPool: undefined, ...league });
     await existing.save();
     return existing;
   }

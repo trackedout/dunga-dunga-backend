@@ -83,3 +83,6 @@ export const FARGATE_DUNGEON_NAME_REGEX = FARGATE_DUNGEON_RE;
 
 /** MongoDB regex for matching k3s dungeon names (d800-d899). */
 export const K3S_DUNGEON_NAME_REGEX = K3S_DUNGEON_RE;
+
+/** How many Fargate dungeons the backend lets run at once, warm ones included. */
+export const MAX_CONCURRENT_FARGATE_DUNGEONS = 20;

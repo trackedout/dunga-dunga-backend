@@ -15,6 +15,7 @@ import worldRoute from './world.route';
 import settingsRoute from './settings.route';
 import catalogRoute from './catalog.route';
 import leaderboardRoute from './leaderboard.route';
+import warmPoolRoute from './warm-pool.route';
 import config from '../../config/config';
 
 const router = express.Router();
@@ -84,6 +85,10 @@ const defaultIRoute: IRoute[] = [
   {
     path: '/leaderboard',
     route: leaderboardRoute,
+  },
+  {
+    path: '/warm-pool',
+    route: warmPoolRoute,
   },
 ];
 
