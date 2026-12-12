@@ -17,6 +17,7 @@ import settingsRoute from './settings.route';
 import catalogRoute from './catalog.route';
 import leaderboardRoute from './leaderboard.route';
 import warmPoolRoute from './warm-pool.route';
+import replayRoute from './replay.route';
 import config from '../../config/config';
 
 const router = express.Router();
@@ -94,6 +95,10 @@ const defaultIRoute: IRoute[] = [
   {
     path: '/warm-pool',
     route: warmPoolRoute,
+  },
+  {
+    path: '/replays',
+    route: replayRoute,
   },
 ];
 
