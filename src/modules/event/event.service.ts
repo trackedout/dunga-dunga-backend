@@ -1114,7 +1114,8 @@ async function performTrade(eventBody: NewCreatedEvent) {
       throw new ApiError(httpStatus.PRECONDITION_FAILED, `Active claim already exists for this player`);
     }
 
-    // Fail before the queue cost is taken if the player's party cannot queue
+    // Fail before the queue cost is taken if the league is between phases or the player's party cannot queue
+    assertLeagueIsInPhase(league, new Date());
     await getPartyReadyToQueue(playerName, league);
 
     // Only a league that plays cards needs a deck to queue with
