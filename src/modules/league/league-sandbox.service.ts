@@ -50,7 +50,7 @@ export const updateSandboxState = async (
   leagueSlug: string,
   update: Partial<{ state: SandboxState; taskArn: string; privateIp: string; lastPlayerActivity: Date }>
 ): Promise<ILeagueSandboxDoc | null> => {
-  return LeagueSandbox.findOneAndUpdate({ leagueSlug, state: { $ne: 'STOPPED' } }, update, { new: true }).exec();
+  return LeagueSandbox.findOneAndUpdate({ leagueSlug, state: { $ne: 'STOPPED' } }, update, { returnDocument: 'after' }).exec();
 };
 
 export const updateSandboxActivity = async (slot: string): Promise<void> => {

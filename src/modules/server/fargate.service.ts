@@ -109,7 +109,7 @@ export async function createFargateLaunchTask({ dungeonName, dungeonType, league
   await Config.findOneAndUpdate(
     { entity: dungeonName, key: 'dungeon-type' },
     { entity: dungeonName, key: 'dungeon-type', value: dungeonType },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   logger.info(`Set dungeon-type config for ${dungeonName} to ${dungeonType}`);
@@ -121,7 +121,7 @@ export async function createFargateLaunchTask({ dungeonName, dungeonType, league
     await Config.findOneAndUpdate(
       { entity: dungeonName, key: 'league-slug' },
       { entity: dungeonName, key: 'league-slug', value: leagueSlug },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   } else {
     // The name was used before, and a league it launched for must not leak into this launch

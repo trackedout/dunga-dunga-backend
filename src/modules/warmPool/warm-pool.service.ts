@@ -48,7 +48,7 @@ export const getOpenWarmPoolRequests = (now: Date = new Date()): Promise<IWarmPo
 
 // The unused dungeons of the request are ended by the idle failsafe, a dungeon a player has taken plays on
 export async function cancelWarmPoolRequest(id: string, now: Date = new Date()): Promise<IWarmPoolRequestDoc> {
-  const request = await WarmPoolRequest.findOneAndUpdate({ _id: id, cancelledAt: null }, { $set: { cancelledAt: now } }, { new: true }).exec();
+  const request = await WarmPoolRequest.findOneAndUpdate({ _id: id, cancelledAt: null }, { $set: { cancelledAt: now } }, { returnDocument: 'after' }).exec();
   if (!request) {
     throw new ApiError(httpStatus.NOT_FOUND, 'Warm pool request not found or already cancelled');
   }

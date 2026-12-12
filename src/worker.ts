@@ -311,7 +311,7 @@ async function attemptToAssignPlayerToDungeon(player: IPlayerDoc) {
     },
     {
       // Return the updated document after executing this update
-      new: true,
+      returnDocument: 'after',
       sort: { healthySince: 1 },
     }
   ).exec();
