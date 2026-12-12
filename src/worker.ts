@@ -36,6 +36,7 @@ import {
   createFargateLaunchTask,
 } from './modules/server/fargate.service';
 import { getWarmPoolDungeonNames } from './modules/warmPool/warm-pool.reconcile';
+import { connectHostOf } from './modules/server/server-address.service';
 
 async function checkIfIpIsReachableWithRetry(
   ip: string,
@@ -335,7 +336,7 @@ async function attemptToAssignPlayerToDungeon(player: IPlayerDoc) {
 
   // Validate dungeon is responding to socket requests before connecting
   // Removes unreachable instances from pool
-  await checkIfIpIsReachableWithRetry(dungeon.ip).catch(async () => {
+  await checkIfIpIsReachableWithRetry(await connectHostOf(dungeon)).catch(async () => {
     const message = `${dungeon.name}@${dungeon.ip} became unreachable after being reserved by ${playerName}. This should self-recover`;
     logger.error(message);
     await notifyOps(message);
@@ -1107,7 +1108,7 @@ async function checkInstanceNetworkConnection() {
   await Promise.all(
     instances.map(async (dungeon) => {
       try {
-        await checkIfIpIsReachableWithRetry(dungeon.ip);
+        await checkIfIpIsReachableWithRetry(await connectHostOf(dungeon));
         await markDungeonAsHealthy(dungeon);
         await releaseDungeonIfLeaseExpired(dungeon);
         await tearDownDungeonIfEmpty(dungeon);
@@ -1373,7 +1374,7 @@ async function monitorInUseDungeonHealth() {
 
   for (const dungeon of inUseDungeons) {
     try {
-      await checkIfIpIsReachableWithRetry(dungeon.ip);
+      await checkIfIpIsReachableWithRetry(await connectHostOf(dungeon));
       logger.debug(`IN_USE dungeon ${dungeon.name} health check passed (player: ${dungeon.reservedBy})`);
     } catch (e: any) {
       logger.error(`IN_USE dungeon ${dungeon.name} health check failed - player ${dungeon.reservedBy} may be affected: ${e.message}`);

@@ -9,6 +9,7 @@ import tasksRoute from './tasks.route';
 import statusRoute from './status.route';
 import configRoute from './config.route';
 import instanceRoute from './instance.route';
+import serverRoute from './server.route';
 import partyRoute from './party.route';
 import leagueRoute from './league.route';
 import worldRoute from './world.route';
@@ -61,6 +62,10 @@ const defaultIRoute: IRoute[] = [
   {
     path: '/instances',
     route: instanceRoute,
+  },
+  {
+    path: '/servers',
+    route: serverRoute,
   },
   {
     path: '/parties',
