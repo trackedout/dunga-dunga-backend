@@ -168,6 +168,22 @@ export async function createFargateLaunchTask({ dungeonName, dungeonType, league
   });
 }
 
+const latestTaskFor = (type: 'launch-ecs-dungeon' | 'terminate-ecs-dungeon', dungeonName: string) =>
+  Task.findOne({ type, 'arguments.1': dungeonName }).sort({ createdAt: -1 }).select('createdAt').lean();
+
+// A terminated dungeon keeps sending heartbeats until its task has stopped, which must not register it
+// again. Its name is only back in use once a later launch was scheduled for it
+export async function isTerminatedSinceLaunch(dungeonName: string): Promise<boolean> {
+  const [terminate, launch] = await Promise.all([
+    latestTaskFor('terminate-ecs-dungeon', dungeonName),
+    latestTaskFor('launch-ecs-dungeon', dungeonName),
+  ]);
+  if (!terminate) {
+    return false;
+  }
+  return !launch || launch.createdAt < terminate.createdAt;
+}
+
 // Schedules the job-scheduler to stop the ECS task of a Fargate dungeon
 export const createFargateTerminateTask = (dungeonName: string) =>
   Task.create({

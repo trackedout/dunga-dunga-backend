@@ -14,6 +14,7 @@ export interface ITask {
 export interface ITaskDoc extends ITask, Document {
   processingFailed: boolean;
   error: string;
+  createdAt: Date;
 }
 
 export interface ITaskModel extends Model<ITaskDoc> {

@@ -18,7 +18,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { ClaimRelatedEvent, EventWithServer, notifyDiscord, notifyLobby, withClaimMetadata } from './discord';
 import { Score } from '../score';
 import { assertPlayerCanPlayDraft, getLeagueBySlug, getActiveLeagues, getDungeonType, getServerSpec } from '../league/league.service';
-import { isBuilders, isDungeon, isSandbox } from '../server';
+import { isBuilders, isDungeon, isFargateDungeon, isSandbox } from '../server';
+import { isTerminatedSinceLaunch } from '../server/fargate.service';
 import { ISingleScoreboardItem, ILeagueDoc } from '../league/league.interfaces';
 import { assertLeagueIsInPhase } from '../league/league.phases';
 import { TOMES_SCOREBOARD } from '../league/league.stats';
@@ -629,6 +630,11 @@ async function createDungeonInstanceRecordIfMissing(eventBody: NewCreatedEvent) 
       await notifyOps(message);
     }
   } else {
+    if (isFargateDungeon(eventBody.server) && (await isTerminatedSinceLaunch(eventBody.server))) {
+      logger.debug(`Ignoring heartbeat of ${eventBody.server}, it was terminated and is shutting down`);
+      return;
+    }
+
     // Delete all dungeons that have either this name or this IP
     await deleteDungeons(eventBody.server, eventBody.sourceIP);
 
