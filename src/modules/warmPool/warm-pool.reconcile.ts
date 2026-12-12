@@ -16,7 +16,7 @@ import {
 } from '../server/fargate.service';
 import { WarmPoolBurst, WarmPoolDungeon, WarmPoolLease, WarmPoolRequest } from './warm-pool.model';
 import { IWarmPoolDungeonDoc, WarmPoolEndReason } from './warm-pool.interfaces';
-import { WarmPool, leagueWarmPools, planPool, poolTarget, requestWarmPool, windowsWithBurstReached } from './warm-pool.pools';
+import { WarmPool, leagueWarmPools, planPool, poolFloor, poolTarget, requestWarmPool, windowsWithBurstReached } from './warm-pool.pools';
 
 const MONGO_DUPLICATE_KEY = 11000;
 const SECOND_MS = 1000;
@@ -25,6 +25,9 @@ const FAILED_LAUNCH_RETRY_MS = 60 * SECOND_MS;
 // The pool stops the task of a dungeon it gave up on. Until the task is gone the job-scheduler skips a launch
 // of the same name, so the name rests
 const LOST_NAME_REST_MS = 15 * 60 * SECOND_MS;
+
+// Why a pool launches, tagged on the task: up to a window's burst, or a refill back up to its floor
+type WarmLaunchReason = 'warm-pool-burst' | 'warm-pool-refill';
 
 // Every pool that is up at `now`: the phases of the leagues with a warm pool, and the ad-hoc requests
 export async function findActiveWarmPools(now: Date = new Date()): Promise<WarmPool[]> {
@@ -149,7 +152,8 @@ async function reconcilePool(pool: WarmPool, now: Date): Promise<void> {
     await notifyOpsOncePer(`names/${pool.key}`, now, `Warm pool ${pool.label}: only ${names.length} of ${wanted} dungeon names are free, ${fargateDungeonSlots()} are routed`);
   }
 
-  const launched = await launchDungeons(pool, names, now);
+  const reason: WarmLaunchReason = target > poolFloor(pool) ? 'warm-pool-burst' : 'warm-pool-refill';
+  const launched = await launchDungeons(pool, names, reason, now);
   if (launched.length > 0) {
     await notifyOps(
       `Warming ${launched.length} dungeons for ${pool.label} until ${pool.endsAt.toISOString()} (target ${target}): ${launched.join(', ')}`
@@ -207,12 +211,12 @@ async function recordPlan(pool: WarmPool, dungeons: IWarmPoolDungeonDoc[], plan:
 }
 
 // Launches a dungeon per name and returns the names that launched. Stops at the first launch that fails
-async function launchDungeons(pool: WarmPool, names: string[], now: Date): Promise<string[]> {
+async function launchDungeons(pool: WarmPool, names: string[], reason: WarmLaunchReason, now: Date): Promise<string[]> {
   const launched: string[] = [];
 
   for (const dungeonName of names) {
     try {
-      if (await launchDungeon(pool, dungeonName, now)) {
+      if (await launchDungeon(pool, dungeonName, reason, now)) {
         launched.push(dungeonName);
       }
     } catch (e: any) {
@@ -231,7 +235,7 @@ async function launchDungeons(pool: WarmPool, names: string[], now: Date): Promi
 
 // Records the dungeon, which is what keeps two workers from launching its name twice, then schedules the launch.
 // Returns false when another worker took the name. Throws when the launch can not be scheduled
-async function launchDungeon(pool: WarmPool, dungeonName: string, now: Date): Promise<boolean> {
+async function launchDungeon(pool: WarmPool, dungeonName: string, reason: WarmLaunchReason, now: Date): Promise<boolean> {
   if (!pool.launch.dungeonType) {
     throw new Error('there is no world to launch for');
   }
@@ -253,7 +257,7 @@ async function launchDungeon(pool: WarmPool, dungeonName: string, now: Date): Pr
       ...(pool.launch.leagueSlug && { leagueSlug: pool.launch.leagueSlug }),
       ...(pool.launch.worldSlug && { worldSlug: pool.launch.worldSlug }),
       // Informational: it is the end of the pool when the dungeon launched, the pool decides it from then on
-      tags: ['warm-pool=true', `keep-until=${pool.endsAt.toISOString()}`],
+      tags: ['warm-pool=true', `keep-until=${pool.endsAt.toISOString()}`, `launch-source=${pool.key}`, `launch-reason=${reason}`],
     });
   } catch (e) {
     await WarmPoolDungeon.deleteOne({ _id: record._id }).exec();

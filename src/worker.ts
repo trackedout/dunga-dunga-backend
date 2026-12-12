@@ -931,6 +931,7 @@ async function launchFargateDungeonIfNeeded(player: IPlayerDoc, claim: IClaimDoc
     // Fall back to the dungeonType when a claim predates slug metadata
     leagueSlug: metadata.get('slug') || dungeonType,
     playerName,
+    tags: [`launch-source=player/${playerName}`, 'launch-reason=no-available-dungeon'],
   });
 
   // Prevent the player from re-queueing immediately if they leave (capacity already allocated)

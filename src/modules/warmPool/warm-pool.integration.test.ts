@@ -108,6 +108,25 @@ describeWithDatabase('warm pool', () => {
       expect(await launchedNames()).toEqual(['d700', 'd701', 'd702']);
     });
 
+    it('tags a burst launch with its pool and reason', async () => {
+      await createLeague(pool);
+      await reconcile(-10);
+      const [task] = await launchTasks();
+      expect(task!['arguments']).toEqual(expect.arrayContaining([`launch-source=league/${slug}`, 'launch-reason=warm-pool-burst']));
+    });
+
+    it('tags a launch back up to the floor with its reason', async () => {
+      await createLeague(pool);
+      await reconcile(-10);
+      for (const name of ['d700', 'd701', 'd702']) await setInstance(name, 'available');
+      await reconcile(-9);
+      await setInstance('d700', 'reserved');
+      await setInstance('d701', 'reserved');
+      await reconcile(0);
+      const tasks = await launchTasks();
+      expect(tasks[tasks.length - 1]!['arguments']).toEqual(expect.arrayContaining(['launch-reason=warm-pool-refill']));
+    });
+
     it('launches nothing before the lead time', async () => {
       await createLeague(pool);
       await reconcile(-11);
@@ -131,6 +150,8 @@ describeWithDatabase('warm pool', () => {
         'mc-version=1.21.8',
         'warm-pool=true',
         'keep-until=2026-12-12T19:00:00.000Z',
+        `launch-source=league/${slug}`,
+        'launch-reason=warm-pool-burst',
       ]);
     });
 
@@ -507,6 +528,8 @@ describeWithDatabase('warm pool', () => {
         'mc-version=1.21.8',
         'warm-pool=true',
         'keep-until=2026-12-12T19:00:00.000Z',
+        expect.stringMatching(/^launch-source=request\/[0-9a-f]{24}$/),
+        'launch-reason=warm-pool-refill',
       ]);
     });
 
