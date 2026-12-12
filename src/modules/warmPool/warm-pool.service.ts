@@ -5,9 +5,12 @@ import * as worldService from '../world/world.service';
 import { WarmPoolDungeon, WarmPoolRequest } from './warm-pool.model';
 import { IWarmPoolRequestDoc } from './warm-pool.interfaces';
 import { findActiveWarmPools, findBurstsDone } from './warm-pool.reconcile';
-import { poolTarget } from './warm-pool.pools';
+import { IN_PLAYER_HANDS, poolTarget } from './warm-pool.pools';
 
 const MINUTE_MS = 60 * 1000;
+
+// How far back to look for warm dungeons a pool let go of. The idle failsafe stops one within minutes
+const STOPPING_LOOKBACK_MS = 30 * MINUTE_MS;
 
 export interface NewWarmPoolRequest {
   world: string;
@@ -51,7 +54,8 @@ export async function cancelWarmPoolRequest(id: string, now: Date = new Date()):
   return request;
 }
 
-// What is running: every pool that is up, with its dungeons, and the requests that are still to come
+// What is running: every pool that is up, with its dungeons, the warm dungeons pools let go of that still run,
+// and the requests that are still to come
 export async function getWarmPoolStatus(now: Date = new Date()) {
   const pools = await findActiveWarmPools(now);
   const dungeons = await WarmPoolDungeon.find({ live: true, poolKey: { $in: pools.map((pool) => pool.key) } }).exec();
@@ -71,6 +75,41 @@ export async function getWarmPoolStatus(now: Date = new Date()) {
         .filter((dungeon) => dungeon.poolKey === pool.key)
         .map((dungeon) => ({ name: dungeon.dungeonName, state: stateOf.get(dungeon.dungeonName) ?? 'booting', launchedAt: dungeon.launchedAt })),
     })),
+    stopping: await findStoppingDungeons(now),
     requests: (await getOpenWarmPoolRequests(now)).map((request) => request.toJSON()),
   };
+}
+
+// Warm dungeons whose pool ended, or that were lost or gone, while their instance still runs unused. The idle
+// failsafe or a terminate task stops them. A name that is live in a pool again, or that a player took, is not
+export async function findStoppingDungeons(now: Date = new Date()) {
+  const ended = await WarmPoolDungeon.find({
+    live: false,
+    endReason: { $in: ['pool-ended', 'lost', 'gone'] },
+    endedAt: { $gte: new Date(now.getTime() - STOPPING_LOOKBACK_MS) },
+  })
+    .sort({ endedAt: -1 })
+    .exec();
+  const names = [...new Set(ended.map((dungeon) => dungeon.dungeonName))];
+  const [liveNames, instances] = await Promise.all([
+    WarmPoolDungeon.distinct('dungeonName', { live: true, dungeonName: { $in: names } }).exec(),
+    DungeonInstance.find({ name: { $in: names } }).select('name state').lean(),
+  ]);
+  const stateOf = new Map<string, string>(instances.map((instance) => [instance.name, instance.state]));
+
+  const latestByName = new Map(names.map((name) => [name, ended.find((dungeon) => dungeon.dungeonName === name)!]));
+  return [...latestByName.values()]
+    .filter((dungeon) => !liveNames.includes(dungeon.dungeonName))
+    .filter((dungeon) => {
+      const state = stateOf.get(dungeon.dungeonName);
+      return state !== undefined && !IN_PLAYER_HANDS.includes(state);
+    })
+    .map((dungeon) => ({
+      name: dungeon.dungeonName,
+      poolKey: dungeon.poolKey,
+      endReason: dungeon.endReason,
+      endedAt: dungeon.endedAt,
+      state: stateOf.get(dungeon.dungeonName),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -586,6 +586,43 @@ describeWithDatabase('warm pool', () => {
       const status = await modules.service.getWarmPoolStatus(minutesFromStart(0));
       expect(status.pools.map((p) => [p.target, p.dungeons.map((d) => d.name)])).toEqual([[2, ['d700', 'd701']]]);
     });
+
+    it('lists the running dungeons of a cancelled request as stopping', async () => {
+      await createWorld();
+      const request = await create({ world, count: 2, minutes: 60 });
+      await reconcile(0);
+      for (const name of ['d700', 'd701']) await setInstance(name, 'available');
+      await modules.service.cancelWarmPoolRequest(request.id, minutesFromStart(1));
+      await reconcile(1);
+      const status = await modules.service.getWarmPoolStatus(minutesFromStart(1));
+      expect(status.stopping.map((d) => [d.name, d.endReason])).toEqual([
+        ['d700', 'pool-ended'],
+        ['d701', 'pool-ended'],
+      ]);
+    });
+
+    it('stops listing a dungeon once its instance is gone', async () => {
+      await createWorld();
+      const request = await create({ world, count: 2, minutes: 60 });
+      await reconcile(0);
+      await setInstance('d700', 'available');
+      await modules.service.cancelWarmPoolRequest(request.id, minutesFromStart(1));
+      await reconcile(1);
+      const status = await modules.service.getWarmPoolStatus(minutesFromStart(1));
+      expect(status.stopping.map((d) => d.name)).toEqual(['d700']);
+    });
+
+    it('does not list a dungeon a player took after its pool ended as stopping', async () => {
+      await createWorld();
+      const request = await create({ world, count: 1, minutes: 60 });
+      await reconcile(0);
+      await setInstance('d700', 'available');
+      await modules.service.cancelWarmPoolRequest(request.id, minutesFromStart(1));
+      await reconcile(1);
+      await setInstance('d700', 'in-use');
+      const status = await modules.service.getWarmPoolStatus(minutesFromStart(1));
+      expect(status.stopping).toEqual([]);
+    });
   });
 
   it('turns the pool off when an upserted league has no warm pool', async () => {

@@ -4,7 +4,7 @@ import { FARGATE_REGISTRATION_GRACE_MS } from '../server/fargate.service';
 import { IWarmPoolRequest } from './warm-pool.interfaces';
 
 // A player holds a dungeon in one of these states, the dungeon is no longer waiting in the pool
-const IN_PLAYER_HANDS: string[] = [InstanceStates.RESERVED, InstanceStates.AWAITING_PLAYER, InstanceStates.IN_USE];
+export const IN_PLAYER_HANDS: string[] = [InstanceStates.RESERVED, InstanceStates.AWAITING_PLAYER, InstanceStates.IN_USE];
 
 // The time a pool is told what to hold
 export interface PoolWindow {
