@@ -112,6 +112,7 @@ export async function findStoppingDungeons(now: Date = new Date()) {
       poolKey: dungeon.poolKey,
       endReason: dungeon.endReason,
       endedAt: dungeon.endedAt,
+      launchedAt: dungeon.launchedAt,
       state: stateOf.get(dungeon.dungeonName),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
