@@ -61,7 +61,7 @@ export async function reconcileWarmPools(now: Date = new Date()): Promise<void> 
     } catch (e: any) {
       logger.error(`[warm-pool] ${pool.label}: ${e?.stack ?? e}`);
     } finally {
-      await WarmPoolLease.updateOne({ poolKey: pool.key }, { $set: { until: now } }).exec();
+      await releaseLease(pool.key, now);
     }
   }
 }
@@ -74,7 +74,8 @@ async function endDungeonsOfPoolsThatAreOver(activePools: WarmPool[], now: Date)
   ).exec();
 }
 
-async function acquireLease(poolKey: string, now: Date): Promise<boolean> {
+// Only one worker acts on a pool at a time: the reconciler of each worker, and a drain
+export async function acquireLease(poolKey: string, now: Date): Promise<boolean> {
   const until = new Date(now.getTime() + LEASE_MS);
   const renewed = await WarmPoolLease.findOneAndUpdate({ poolKey, until: { $lte: now } }, { $set: { until } }).exec();
   if (renewed) {
@@ -100,7 +101,11 @@ export async function findBurstsDone(pool: WarmPool): Promise<Set<string>> {
   return new Set(done.map((burst) => burst.windowKey));
 }
 
-async function recordBurstsReached(pool: WarmPool, windowKeys: string[], now: Date): Promise<void> {
+export async function releaseLease(poolKey: string, now: Date): Promise<void> {
+  await WarmPoolLease.updateOne({ poolKey }, { $set: { until: now } }).exec();
+}
+
+export async function recordBurstsReached(pool: WarmPool, windowKeys: string[], now: Date): Promise<void> {
   for (const windowKey of windowKeys) {
     await WarmPoolBurst.updateOne({ poolKey: pool.key, windowKey }, { $setOnInsert: { reachedAt: now } }, { upsert: true }).exec();
   }
@@ -172,7 +177,7 @@ async function fargateLaunchesAllowed(): Promise<boolean> {
 async function recentlyLostNames(pool: WarmPool, now: Date): Promise<string[]> {
   const lost = await WarmPoolDungeon.find({
     poolKey: pool.key,
-    endReason: { $in: ['lost', 'gone'] },
+    endReason: { $in: ['lost', 'gone', 'drained'] },
     endedAt: { $gte: new Date(now.getTime() - LOST_NAME_REST_MS) },
   }).exec();
   return lost.map((dungeon) => dungeon.dungeonName);

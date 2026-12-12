@@ -19,7 +19,7 @@ const warmPoolDungeonSchema = new mongoose.Schema<IWarmPoolDungeonDoc, IWarmPool
     registeredAt: { type: Date, default: null },
     live: { type: Boolean, required: true, default: true },
     endedAt: { type: Date, default: null },
-    endReason: { type: String, enum: ['taken', 'lost', 'gone', 'pool-ended', null], default: null },
+    endReason: { type: String, enum: ['taken', 'lost', 'gone', 'pool-ended', 'drained', null], default: null },
   },
   { timestamps: true, collection: 'warmPoolDungeons' }
 );

@@ -16,6 +16,16 @@ export const createRequest = {
     .xor('minutes', 'until'),
 };
 
+export const drainPool = {
+  body: Joi.object().keys({
+    // A pool key, league/<slug> or request/<id>
+    pool: Joi.string()
+      .pattern(/^(league|request)\/[A-Za-z0-9-]+$/)
+      .required(),
+    dryRun: Joi.boolean().default(false),
+  }),
+};
+
 export const cancelRequest = {
   params: Joi.object().keys({
     id: Joi.string().custom(objectId).required(),

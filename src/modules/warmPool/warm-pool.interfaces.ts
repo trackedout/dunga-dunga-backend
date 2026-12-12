@@ -14,7 +14,8 @@ export interface IWarmPoolDungeon {
   endReason: WarmPoolEndReason | null;
 }
 
-export type WarmPoolEndReason = 'taken' | 'lost' | 'gone' | 'pool-ended';
+// drained: stopped by hand, as the pool held more than its floor
+export type WarmPoolEndReason = 'taken' | 'lost' | 'gone' | 'pool-ended' | 'drained';
 
 export interface IWarmPoolDungeonDoc extends IWarmPoolDungeon, Document {
   _id: Types.ObjectId;

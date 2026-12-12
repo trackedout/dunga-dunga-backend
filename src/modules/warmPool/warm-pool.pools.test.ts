@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { IWarmPoolRequest } from './warm-pool.interfaces';
 import { IWarmWindow } from '../league/league.interfaces';
-import { DungeonView, leagueWarmPools, planPool, poolTarget, requestWarmPool, windowsWithBurstReached } from './warm-pool.pools';
+import { DrainCandidate, DungeonView, leagueWarmPools, planDrain, planPool, poolFloor, poolTarget, requestWarmPool, windowsWithBurstReached } from './warm-pool.pools';
 
 const at = (iso: string) => new Date(iso);
 const MINUTE = 60 * 1000;
@@ -259,5 +259,60 @@ describe('planPool', () => {
     const dungeons = [0, 1, 2, 3, 4, 5].map((i) => oldDungeon(`d70${i}`));
     const taken = states(['d700', 'in-use'], ['d701', 'in-use'], ['d702', 'in-use'], ['d703', 'available'], ['d704', 'available'], ['d705', 'available']);
     expect(planPool(6, dungeons, taken, now).launch).toBe(3);
+  });
+});
+
+describe('planDrain', () => {
+  const candidate = (dungeonName: string, state: string | undefined, healthyAt: string | null, launchedAt = '2026-12-12T06:00:00Z'): DrainCandidate => ({
+    id: dungeonName,
+    dungeonName,
+    launchedAt: at(launchedAt),
+    state,
+    healthySince: healthyAt ? at(healthyAt) : null,
+  });
+  const names = (planned: DrainCandidate[]) => planned.map((c) => c.dungeonName);
+
+  it('drains nothing at the floor', () => {
+    expect(planDrain(2, [candidate('d700', 'available', '2026-12-12T06:02:00Z'), candidate('d701', 'available', '2026-12-12T06:03:00Z')])).toEqual([]);
+  });
+
+  it('drains what is above the floor', () => {
+    const planned = planDrain(1, [candidate('d700', 'available', '2026-12-12T06:02:00Z'), candidate('d701', 'available', '2026-12-12T06:03:00Z')]);
+    expect(planned).toHaveLength(1);
+  });
+
+  it('drains the latest healthy available dungeon first, the queue takes the one healthy the longest', () => {
+    const planned = planDrain(1, [candidate('d700', 'available', '2026-12-12T06:02:00Z'), candidate('d701', 'available', '2026-12-12T06:03:00Z')]);
+    expect(names(planned)).toEqual(['d701']);
+  });
+
+  it('drains a booting dungeon before an available one', () => {
+    const planned = planDrain(1, [candidate('d700', undefined, null), candidate('d701', 'available', '2026-12-12T06:03:00Z')]);
+    expect(names(planned)).toEqual(['d700']);
+  });
+
+  it('drains the latest launched booting dungeon first', () => {
+    const planned = planDrain(1, [candidate('d700', undefined, null, '2026-12-12T06:00:00Z'), candidate('d701', undefined, null, '2026-12-12T06:01:00Z')]);
+    expect(names(planned)).toEqual(['d701']);
+  });
+
+  it('drains an unreachable dungeon before a booting one', () => {
+    const planned = planDrain(1, [candidate('d700', undefined, null), candidate('d701', 'unreachable', null)]);
+    expect(names(planned)).toEqual(['d701']);
+  });
+
+  it('drains a rebuilding dungeon before a booting one', () => {
+    const planned = planDrain(1, [candidate('d700', undefined, null), candidate('d701', 'building', '2026-12-12T06:03:00Z')]);
+    expect(names(planned)).toEqual(['d701']);
+  });
+});
+
+describe('poolFloor', () => {
+  it('is the highest floor of the open windows', () => {
+    const windows = [
+      { key: 'a', start: at('2026-12-12T16:50:00Z'), end: at('2026-12-12T18:00:00Z'), burst: 10, minSustain: 6 },
+      { key: 'b', start: at('2026-12-12T17:00:00Z'), end: at('2026-12-12T18:00:00Z'), burst: 0, minSustain: 3 },
+    ];
+    expect(poolFloor({ windows })).toBe(6);
   });
 });

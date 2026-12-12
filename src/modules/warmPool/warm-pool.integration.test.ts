@@ -637,6 +637,71 @@ describeWithDatabase('warm pool', () => {
     });
   });
 
+  describe('drain', () => {
+    const poolKey = `league/${slug}`;
+    const drain = (minutes: number, dryRun = false) => modules.drain.drainWarmPool(poolKey, dryRun, minutesFromStart(minutes));
+    const liveNames = async () => (await db().collection('warmPoolDungeons').find({ live: true }).toArray()).map((d) => d['dungeonName']).sort();
+
+    async function burstAndRegister() {
+      await createLeague(pool);
+      await reconcile(-10);
+      await setInstance('d700', 'available');
+      await setInstance('d701', 'available');
+      await setInstance('d702', 'available');
+      await db().collection('instances').updateOne({ name: 'd702' }, { $set: { healthySince: minutesFromStart(-1) } });
+    }
+
+    it('stops the dungeons above the floor', async () => {
+      await burstAndRegister();
+      expect((await drain(0)).dungeons.map((d) => d.name)).toEqual(['d702']);
+    });
+
+    it('keeps the floor in the pool', async () => {
+      await burstAndRegister();
+      await drain(0);
+      expect(await liveNames()).toEqual(['d700', 'd701']);
+    });
+
+    it('terminates the drained task', async () => {
+      await burstAndRegister();
+      await drain(0);
+      const terminated = await db().collection('tasks').find({ type: 'terminate-ecs-dungeon' }).toArray();
+      expect(terminated.map((t) => t['arguments'][1])).toEqual(['d702']);
+    });
+
+    it('takes the drained dungeon out of the queue', async () => {
+      await burstAndRegister();
+      await drain(0);
+      expect(await db().collection('instances').findOne({ name: 'd702' })).toBeNull();
+    });
+
+    it('does not launch the burst again after a drain', async () => {
+      await burstAndRegister();
+      await drain(0);
+      await reconcile(1);
+      expect(await launchTasks()).toHaveLength(3);
+    });
+
+    it('changes nothing on a dry run', async () => {
+      await burstAndRegister();
+      const result = await drain(0, true);
+      expect([result.dungeons.map((d) => d.name), await liveNames()]).toEqual([['d702'], ['d700', 'd701', 'd702']]);
+    });
+
+    it('keeps a dungeon a player holds', async () => {
+      await burstAndRegister();
+      // The pool holds its burst, so it does not replace the dungeon the player took
+      await reconcile(-9);
+      await setInstance('d702', 'reserved');
+      await reconcile(0);
+      expect((await drain(0)).dungeons).toEqual([]);
+    });
+
+    it('rejects a pool that is not up', async () => {
+      await expect(modules.drain.drainWarmPool('league/qtest-nothing', false, minutesFromStart(0))).rejects.toThrow('No warm pool');
+    });
+  });
+
   it('turns the pool off when an upserted league has no warm pool', async () => {
     await createLeague(pool);
     const { warmPool, ...withoutPool } = (await db().collection('leagues').findOne({ slug }))!;
@@ -714,13 +779,14 @@ describeWithDatabase('warm pool', () => {
 });
 
 async function loadModules() {
-  const [config, reconcile, service, fargate, worker, leagueService] = await Promise.all([
+  const [config, reconcile, service, fargate, worker, leagueService, drain] = await Promise.all([
     import('../../config/config'),
     import('./warm-pool.reconcile'),
     import('./warm-pool.service'),
     import('../server/fargate.service'),
     import('../../worker'),
     import('../league/league.service'),
+    import('./warm-pool.drain'),
   ]);
-  return { config: config.default, reconcile, service, fargate, worker, leagueService };
+  return { config: config.default, reconcile, service, fargate, worker, leagueService, drain };
 }

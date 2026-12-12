@@ -8,6 +8,8 @@ router.route('/').get(warmPoolController.getStatus);
 
 router.route('/requests').post(validate(warmPoolValidation.createRequest), warmPoolController.createRequest);
 
+router.route('/drain').post(validate(warmPoolValidation.drainPool), warmPoolController.drainPool);
+
 router.route('/requests/:id').delete(validate(warmPoolValidation.cancelRequest), warmPoolController.cancelRequest);
 
 export default router;
@@ -17,6 +19,41 @@ export default router;
  * tags:
  *   name: Warm pool
  *   description: Fargate dungeons kept running before players queue for them
+ */
+
+/**
+ * @swagger
+ * /warm-pool/drain:
+ *   post:
+ *     summary: Stop the unused dungeons a warm pool holds above its floor
+ *     description: >
+ *       Stops those least likely to get a player first: unreachable or rebuilding, then booting (the latest
+ *       launch first), then available (the latest healthy first, as the queue takes the one healthy the
+ *       longest). The pool's open windows count as having held their burst, so it does not launch them again
+ *     operationId: warmPoolDrain
+ *     tags: [Warm pool]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - pool
+ *             properties:
+ *               pool:
+ *                 type: string
+ *                 example: league/do2-s3-practice
+ *               dryRun:
+ *                 type: boolean
+ *                 description: Only list the dungeons it would stop
+ *     responses:
+ *       "200":
+ *         description: The dungeons stopped, or that a dry run would stop
+ *       "404":
+ *         description: No such pool is up
+ *       "409":
+ *         description: The pool is being reconciled, try again
  */
 
 /**
