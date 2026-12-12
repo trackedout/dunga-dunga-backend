@@ -612,6 +612,18 @@ describeWithDatabase('warm pool', () => {
       expect(status.stopping.map((d) => d.name)).toEqual(['d700']);
     });
 
+    it('does not list an unreachable dungeon as stopping, its task is gone', async () => {
+      await createWorld();
+      const request = await create({ world, count: 1, minutes: 60 });
+      await reconcile(0);
+      await setInstance('d700', 'available');
+      await modules.service.cancelWarmPoolRequest(request.id, minutesFromStart(1));
+      await reconcile(1);
+      await setInstance('d700', 'unreachable');
+      const status = await modules.service.getWarmPoolStatus(minutesFromStart(1));
+      expect(status.stopping).toEqual([]);
+    });
+
     it('does not list a dungeon a player took after its pool ended as stopping', async () => {
       await createWorld();
       const request = await create({ world, count: 1, minutes: 60 });

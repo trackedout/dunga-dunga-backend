@@ -1,6 +1,7 @@
 import httpStatus from 'http-status';
 import ApiError from '../errors/ApiError';
 import DungeonInstance from '../event/instance.model';
+import { InstanceStates } from '../event/instance.interfaces';
 import * as worldService from '../world/world.service';
 import { WarmPoolDungeon, WarmPoolRequest } from './warm-pool.model';
 import { IWarmPoolRequestDoc } from './warm-pool.interfaces';
@@ -81,7 +82,9 @@ export async function getWarmPoolStatus(now: Date = new Date()) {
 }
 
 // Warm dungeons whose pool ended, or that were lost or gone, while their instance still runs unused. The idle
-// failsafe or a terminate task stops them. A name that is live in a pool again, or that a player took, is not
+// failsafe or a terminate task stops them. A name that is live in a pool again, or that a player took, is not.
+// Neither is an unreachable one: a stopped server can register once more while it shuts down, and its
+// instance stays for minutes after the task is gone
 export async function findStoppingDungeons(now: Date = new Date()) {
   const ended = await WarmPoolDungeon.find({
     live: false,
@@ -102,7 +105,7 @@ export async function findStoppingDungeons(now: Date = new Date()) {
     .filter((dungeon) => !liveNames.includes(dungeon.dungeonName))
     .filter((dungeon) => {
       const state = stateOf.get(dungeon.dungeonName);
-      return state !== undefined && !IN_PLAYER_HANDS.includes(state);
+      return state !== undefined && state !== InstanceStates.UNREACHABLE && !IN_PLAYER_HANDS.includes(state);
     })
     .map((dungeon) => ({
       name: dungeon.dungeonName,
