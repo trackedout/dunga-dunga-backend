@@ -658,6 +658,16 @@ describeWithDatabase('warm pool', () => {
       const status = await modules.service.getWarmPoolStatus(minutesFromStart(1));
       expect(status.stopping).toEqual([]);
     });
+
+    it('lists a dungeon a player took as taken', async () => {
+      await createWorld();
+      await create({ world, count: 1, minutes: 60 });
+      await reconcile(0);
+      await setInstance('d700', 'in-use');
+      await reconcile(1);
+      const status = await modules.service.getWarmPoolStatus(minutesFromStart(1));
+      expect(status.taken.map((d) => [d.name, d.state])).toEqual([['d700', 'in-use']]);
+    });
   });
 
   describe('drain', () => {

@@ -13,6 +13,9 @@ const MINUTE_MS = 60 * 1000;
 // How far back to look for warm dungeons a pool let go of. The idle failsafe stops one within minutes
 const STOPPING_LOOKBACK_MS = 30 * MINUTE_MS;
 
+// How far back to list the warm dungeons a player took, so they stay visible after they leave their pool
+const TAKEN_LOOKBACK_MS = 60 * MINUTE_MS;
+
 export interface NewWarmPoolRequest {
   world: string;
   count: number;
@@ -56,7 +59,7 @@ export async function cancelWarmPoolRequest(id: string, now: Date = new Date()):
 }
 
 // What is running: every pool that is up, with its dungeons, the warm dungeons pools let go of that still run,
-// and the requests that are still to come
+// the dungeons players took lately, and the requests that are still to come
 export async function getWarmPoolStatus(now: Date = new Date()) {
   const pools = await findActiveWarmPools(now);
   const dungeons = await WarmPoolDungeon.find({ live: true, poolKey: { $in: pools.map((pool) => pool.key) } }).exec();
@@ -77,6 +80,7 @@ export async function getWarmPoolStatus(now: Date = new Date()) {
         .map((dungeon) => ({ name: dungeon.dungeonName, state: stateOf.get(dungeon.dungeonName) ?? 'booting', launchedAt: dungeon.launchedAt })),
     })),
     stopping: await findStoppingDungeons(now),
+    taken: await findTakenDungeons(now),
     requests: (await getOpenWarmPoolRequests(now)).map((request) => request.toJSON()),
   };
 }
@@ -116,4 +120,27 @@ export async function findStoppingDungeons(now: Date = new Date()) {
       state: stateOf.get(dungeon.dungeonName),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Warm dungeons a player took lately, newest first. They left their pool, which launched a replacement
+export async function findTakenDungeons(now: Date = new Date()) {
+  const taken = await WarmPoolDungeon.find({
+    live: false,
+    endReason: 'taken',
+    endedAt: { $gte: new Date(now.getTime() - TAKEN_LOOKBACK_MS) },
+  })
+    .sort({ endedAt: -1 })
+    .exec();
+  const instances = await DungeonInstance.find({ name: { $in: taken.map((dungeon) => dungeon.dungeonName) } })
+    .select('name state')
+    .lean();
+  const stateOf = new Map<string, string>(instances.map((instance) => [instance.name, instance.state]));
+
+  return taken.map((dungeon) => ({
+    name: dungeon.dungeonName,
+    poolKey: dungeon.poolKey,
+    endedAt: dungeon.endedAt,
+    launchedAt: dungeon.launchedAt,
+    state: stateOf.get(dungeon.dungeonName) ?? 'gone',
+  }));
 }
