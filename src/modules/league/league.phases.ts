@@ -57,10 +57,14 @@ export const getLeaguePhases = async (league: ILeagueDoc): Promise<ILeaguePhases
   };
 };
 
-// The competitive league the lobby shows: of the scored leagues with a phase
-// schedule, the one with an active phase, else the one whose schedule ended last.
-// Null when no league has a schedule
+// The competitive league the lobby shows: the settings' primary league. Without one, of the scored
+// leagues with a phase schedule, the one with an active phase, else the one whose schedule ended last.
+// Several leagues can share a schedule (S3 Competitive and S3 Pro Division), so only the primary
+// league picks one of them reliably. Null when no league has a schedule
 export const getCurrentCompetitiveLeaguePhases = async (): Promise<ILeaguePhases | null> => {
+  const primary = await getPrimaryLeaguePhases();
+  if (primary) return primary;
+
   const leagues = (await League.find({ 'phases.0': { $exists: true } }).exec()).filter(hasSchedule);
   const candidates = await Promise.all(leagues.map(getLeaguePhases));
   const byLatestEnd = candidates.sort((a, b) => lastEnd(b) - lastEnd(a));
