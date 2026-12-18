@@ -22,6 +22,7 @@ import { isBuilders, isDungeon, isFargateDungeon, isSandbox } from '../server';
 import { isTerminatedSinceLaunch } from '../server/fargate.service';
 import { ISingleScoreboardItem, ILeagueDoc } from '../league/league.interfaces';
 import { assertLeagueIsInPhase } from '../league/league.phases';
+import { assertPlayerIsMember } from '../league/league.membership';
 import { TOMES_SCOREBOARD } from '../league/league.stats';
 import { getEventMetadata, getMapValue } from '../utils';
 import { sendBugReportToDiscord } from './discordBugReporter';
@@ -757,6 +758,7 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
     throw new ApiError(httpStatus.NOT_FOUND, `No league found for slug '${requestedSlug}'; cannot queue`);
   }
   const slug = requestedLeague.slug;
+  assertPlayerIsMember(requestedLeague, eventBody.player);
 
   // Only a league that plays cards needs them. One without a deck (Hungry Hermits) is open to players who never played Decked Out
   if (leagueHasDeck(requestedLeague) && !(await Card.findOne({ player: player.playerName }).exec())) {
@@ -1120,7 +1122,8 @@ async function performTrade(eventBody: NewCreatedEvent) {
       throw new ApiError(httpStatus.PRECONDITION_FAILED, `Active claim already exists for this player`);
     }
 
-    // Fail before the queue cost is taken if the league is between phases or the player's party cannot queue
+    // Fail before the queue cost is taken if the player is not invited, the league is between phases or the player's party cannot queue
+    assertPlayerIsMember(league, playerName);
     assertLeagueIsInPhase(league, new Date());
     await getPartyReadyToQueue(playerName, league);
 

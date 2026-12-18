@@ -8,6 +8,7 @@ import { QueueStates } from '../event/player.interfaces';
 import { Claim } from '../claim';
 import { ClaimStates, IClaimDoc } from '../claim/claim.interfaces';
 import { assertPlayerCanPlayDraft, getLeagueBySlug } from '../league/league.service';
+import { assertPlayerIsMember } from '../league/league.membership';
 import { ILeagueDoc, ILeagueParty } from '../league/league.interfaces';
 import { logger } from '../logger';
 import { notifyPlayer } from '../task';
@@ -34,6 +35,8 @@ async function getPartyLeague(slug: string, leader: string): Promise<ILeagueDoc>
   if (league.state === 'draft') {
     await assertPlayerCanPlayDraft(league, leader);
   }
+
+  assertPlayerIsMember(league, leader);
 
   if (!supportsParties(league)) {
     throw new ApiError(httpStatus.BAD_REQUEST, `${league.displayName} does not support parties`);
