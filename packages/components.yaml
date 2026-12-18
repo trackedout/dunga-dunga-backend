@@ -449,6 +449,9 @@ components:
         membersFromCollection:
           type: string
           description: The collection that lists more players an invite-only league admits, next to its members
+        group:
+          type: string
+          description: The heading the league is listed under with the others of its group (Season 3, Minigames)
         world:
           type: string
           description: The slug of the world the league plays

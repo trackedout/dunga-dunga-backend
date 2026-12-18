@@ -252,6 +252,7 @@ export interface ILeague {
   slug: string;
   displayName: string;
   description: string;
+  group?: string;
   owner: string;
 
   display: ILeagueDisplay;

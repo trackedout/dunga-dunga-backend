@@ -57,6 +57,7 @@ export const upsertLeague = {
     slug: Joi.string().required(),
     displayName: Joi.string().required(),
     description: Joi.string().allow(''),
+    group: Joi.string(),
     owner: Joi.string().required(),
     display: Joi.object().required(),
     members: Joi.array().items(Joi.string()),

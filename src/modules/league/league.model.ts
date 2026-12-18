@@ -204,6 +204,11 @@ const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
       default: '',
       trim: true,
     },
+    // The heading the league is listed under with the others of its group (Season 3, Minigames)
+    group: {
+      type: String,
+      trim: true,
+    },
     owner: {
       type: String,
       required: true,

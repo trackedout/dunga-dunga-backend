@@ -20,7 +20,7 @@ export const getActiveLeagues = catchAsync(async (_req: Request, res: Response) 
 export const getPublicLeagues = catchAsync(async (_req: Request, res: Response) => {
   const leagues = await leagueService.getAllLeagues();
   res.send({
-    results: leagues.map(({ slug, displayName, display, state, world, phases, joinPolicy }) => ({ slug, displayName, display, state, world, phases, joinPolicy })),
+    results: leagues.map(({ slug, displayName, group, display, state, world, phases, joinPolicy }) => ({ slug, displayName, group, display, state, world, phases, joinPolicy })),
   });
 });
 
