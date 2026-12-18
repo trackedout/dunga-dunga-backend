@@ -267,6 +267,16 @@ describeWithDatabase('phase transition', () => {
     expect(broadcasts).toEqual([`[${slug}] Phase 1 has ended. Queueing is closed until phase 2 starts in 1 hour`]);
   });
 
+  it('tells only the members of an invite-only league that a phase has ended', async () => {
+    const slug = await createLeague([], { joinPolicy: 'invite-only', members: ['qtest_member'] });
+    const { deps, broadcasts, told } = fakeDeps({ now: () => new Date('2020-01-01T00:05:01Z') });
+    await mongoose.connection.db!.collection('leagues').updateOne({ slug }, { $set: { 'phases.1.start': '2020-01-01T01:05:00Z' } });
+
+    await modules.automation.checkPhaseTransitions(deps, slug);
+
+    expect([broadcasts, told]).toEqual([[], [`qtest_member: [${slug}] Phase 1 has ended. Queueing is closed until phase 2 starts in 1 hour`]]);
+  });
+
   it('announces on Discord once that a phase has ended and the next one has started', async () => {
     const slug = await createLeague([]);
     const first = fakeDeps({ workerId: 'worker-1' });

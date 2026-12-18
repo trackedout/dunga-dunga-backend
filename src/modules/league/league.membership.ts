@@ -25,6 +25,30 @@ export const isPlayerInCollection: CollectionLookup = async (collection, playerN
   return listed !== null;
 };
 
+// Every player of a members collection, in no order
+export const playersInCollection = async (collection: string): Promise<string[]> => {
+  if (!MEMBERS_COLLECTION_PATTERN.test(collection) || !mongoose.connection.db) return [];
+
+  const listed = await mongoose.connection.db.collection(collection).find({}, { projection: { player: 1 } }).toArray();
+  return listed.map((document) => document['player']).filter((player): player is string => typeof player === 'string');
+};
+
+export const isInviteOnly = (league: Pick<ILeagueDoc, 'joinPolicy'>): boolean => league.joinPolicy === 'invite-only';
+
+// The players an invite-only league admits: its members, then the players of its members collection, each
+// name once whatever its case
+export const listLeagueMembers = async (
+  league: MembershipPolicy,
+  listCollection: (collection: string) => Promise<string[]> = playersInCollection
+): Promise<string[]> => {
+  const fromCollection = league.membersFromCollection ? await listCollection(league.membersFromCollection) : [];
+  const byName = new Map<string, string>();
+  for (const player of [...(league.members ?? []), ...fromCollection]) {
+    if (!byName.has(player.toLowerCase())) byName.set(player.toLowerCase(), player);
+  }
+  return [...byName.values()];
+};
+
 const isListed = (members: string[], playerName: string): boolean => {
   const name = playerName.toLowerCase();
   return members.some((member) => member.toLowerCase() === name);
@@ -38,7 +62,7 @@ export const assertPlayerIsMember = async (
   playerName: string,
   lookup: CollectionLookup = isPlayerInCollection
 ): Promise<void> => {
-  if (league.joinPolicy !== 'invite-only') return;
+  if (!isInviteOnly(league)) return;
   if (isListed(league.members ?? [], playerName)) return;
   if (league.membersFromCollection && (await lookup(league.membersFromCollection, playerName))) return;
 

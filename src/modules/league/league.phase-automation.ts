@@ -11,6 +11,7 @@ import { computePhaseStats } from './league.stats';
 import { allocateShards, countFailedAllocations, isPlayerInDungeon, resetFailedAllocations } from './league.allocate-shards';
 import { publishLeaderboard } from './league.publish-leaderboard';
 import { broadcastToPlayers, tellPlayer } from './league.notify-players';
+import { isInviteOnly, listLeagueMembers } from './league.membership';
 import { phaseEndedMessage, phaseOpenedMessage, phaseResultsMessage, shardsGivenMessage } from './league.phase-messages';
 import { PhaseAnnouncement, announceOnDiscord, phaseEndedAnnouncement, phaseStartedAnnouncement } from './league.phase-discord';
 import {
@@ -99,12 +100,23 @@ const stepRunners: Record<string, (context: StepContext) => Promise<StepOutcome>
     return 'DONE';
   },
 
-  // A broadcast cannot be taken back, so a crash right after it sends it again
+  // A message cannot be taken back, so a crash right after it sends it again
   'notify-players': async ({ league, transition, deps }) => {
-    await deps.broadcast(phaseResultsMessage(leagueName(league), transition.fromPhase, transition.toPhase === null));
+    await tellLeague(deps, league, phaseResultsMessage(leagueName(league), transition.fromPhase, transition.toPhase === null));
     return 'DONE';
   },
 };
+
+// Everyone hears about an open league. An invite-only league is news only to its members, who are told
+// in the lobby, so a member in a dungeon or offline does not get it
+async function tellLeague(deps: TransitionDeps, league: ILeagueDoc, message: string): Promise<void> {
+  if (!isInviteOnly(league)) {
+    await deps.broadcast(message);
+    return;
+  }
+  const members = await listLeagueMembers(league);
+  await Promise.all(members.map((member) => deps.tellPlayer(member, message)));
+}
 
 // One transition at a time per league, oldest phase first. A FAILED one blocks the league until it is retried
 export async function checkPhaseTransitions(deps: TransitionDeps = defaultTransitionDeps(), onlyLeagueSlug?: string): Promise<void> {
@@ -163,7 +175,7 @@ async function transitionLeague(league: ILeagueDoc, deps: TransitionDeps): Promi
   });
   if (isNew) {
     await tellStaff(deps, `[${league.slug}] Phase ${ended.phase} has ended, running ${stepNames.join(', ') || 'no steps'}`);
-    await quietly(deps.broadcast(phaseEndedMessage(leagueName(league), ended.phase, next, deps.now())));
+    await quietly(tellLeague(deps, league, phaseEndedMessage(leagueName(league), ended.phase, next, deps.now())));
     await quietly(deps.announceOnDiscord(phaseEndedAnnouncement(leagueName(league), ended.phase, next, deps.now(), league.display?.colour)));
   }
 
@@ -197,7 +209,7 @@ async function openStartedPhase(league: ILeagueDoc, deps: TransitionDeps): Promi
   if (opened.modifiedCount === 1) {
     logger.info(`[phase-automation] League "${league.slug}" phase ${started.phase} has started`);
     await tellStaff(deps, `[${league.slug}] Phase ${started.phase} has started`);
-    await quietly(deps.broadcast(phaseOpenedMessage(leagueName(league), started, deps.now())));
+    await quietly(tellLeague(deps, league, phaseOpenedMessage(leagueName(league), started, deps.now())));
     const isFirstPhase = league.phases.every((p) => p.phase >= started.phase);
     await quietly(deps.announceOnDiscord(phaseStartedAnnouncement(leagueName(league), started, isFirstPhase, league.display?.colour)));
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { MEMBERS_COLLECTION_PATTERN, assertPlayerIsMember } from './league.membership';
+import { MEMBERS_COLLECTION_PATTERN, assertPlayerIsMember, listLeagueMembers } from './league.membership';
 
 const proLeague = {
   slug: 'qtest-pro',
@@ -63,5 +63,23 @@ describe('MEMBERS_COLLECTION_PATTERN', () => {
 
   it('rejects a system collection', () => {
     expect(MEMBERS_COLLECTION_PATTERN.test('system.users')).toBe(false);
+  });
+});
+
+describe('listLeagueMembers', () => {
+  const collection = (...names: string[]) => async () => names;
+
+  it('lists the members of a league without a members collection', async () => {
+    await expect(listLeagueMembers(proLeague)).resolves.toEqual(['VioletMaze', 'Rawrdardian']);
+  });
+
+  it('adds the players of the members collection after the members', async () => {
+    const league = { ...proLeague, membersFromCollection: 'proPlayers' };
+    await expect(listLeagueMembers(league, collection('Bashtenne'))).resolves.toEqual(['VioletMaze', 'Rawrdardian', 'Bashtenne']);
+  });
+
+  it('lists a player in both once, whatever the case', async () => {
+    const league = { ...proLeague, membersFromCollection: 'proPlayers' };
+    await expect(listLeagueMembers(league, collection('violetmaze'))).resolves.toEqual(['VioletMaze', 'Rawrdardian']);
   });
 });
