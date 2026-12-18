@@ -264,6 +264,9 @@ export interface ILeague {
   // DEPRECATED: moved to the world. Read only when the league has no world
   builders?: ILeagueBuilders;
   joinPolicy: JoinPolicy;
+  // The collection of the database that lists more players an invite-only league admits, one document
+  // per player (see league.membership.ts). Another process fills it, so `members` stays the authored list
+  membersFromCollection?: string;
 
   items: Record<string, ILeagueItem>;
 

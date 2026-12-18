@@ -1,5 +1,6 @@
 import Joi from 'joi';
 import { MAX_WARM_POOL_COUNT } from '../warmPool/warm-pool.limits';
+import { MEMBERS_COLLECTION_PATTERN } from './league.membership';
 
 export const getLeagueBySlug = {
   params: Joi.object().keys({
@@ -60,6 +61,7 @@ export const upsertLeague = {
     display: Joi.object().required(),
     members: Joi.array().items(Joi.string()),
     joinPolicy: Joi.string().valid('auto', 'open', 'invite-only', 'approval'),
+    membersFromCollection: Joi.string().pattern(MEMBERS_COLLECTION_PATTERN),
     // The slug of the world the league plays. Required once the cluster is migrated
     world: Joi.string(),
     // legacy field still stored on older league docs and echoed back by GET; replaced by server.dungeonType

@@ -36,7 +36,7 @@ async function getPartyLeague(slug: string, leader: string): Promise<ILeagueDoc>
     await assertPlayerCanPlayDraft(league, leader);
   }
 
-  assertPlayerIsMember(league, leader);
+  await assertPlayerIsMember(league, leader);
 
   if (!supportsParties(league)) {
     throw new ApiError(httpStatus.BAD_REQUEST, `${league.displayName} does not support parties`);

@@ -446,6 +446,9 @@ components:
             type: string
         joinPolicy:
           type: string
+        membersFromCollection:
+          type: string
+          description: The collection that lists more players an invite-only league admits, next to its members
         world:
           type: string
           description: The slug of the world the league plays

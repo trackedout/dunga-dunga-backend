@@ -758,7 +758,7 @@ async function addPlayerToQueue(eventBody: NewCreatedEvent) {
     throw new ApiError(httpStatus.NOT_FOUND, `No league found for slug '${requestedSlug}'; cannot queue`);
   }
   const slug = requestedLeague.slug;
-  assertPlayerIsMember(requestedLeague, eventBody.player);
+  await assertPlayerIsMember(requestedLeague, eventBody.player);
 
   // Only a league that plays cards needs them. One without a deck (Hungry Hermits) is open to players who never played Decked Out
   if (leagueHasDeck(requestedLeague) && !(await Card.findOne({ player: player.playerName }).exec())) {
@@ -1123,7 +1123,7 @@ async function performTrade(eventBody: NewCreatedEvent) {
     }
 
     // Fail before the queue cost is taken if the player is not invited, the league is between phases or the player's party cannot queue
-    assertPlayerIsMember(league, playerName);
+    await assertPlayerIsMember(league, playerName);
     assertLeagueIsInPhase(league, new Date());
     await getPartyReadyToQueue(playerName, league);
 

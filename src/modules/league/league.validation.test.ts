@@ -83,3 +83,15 @@ describe('upsertLeague warm pool', () => {
     expect(errorFor([{ ...window, bursts: 1 }])).toContain('"warmPool[0].bursts" is not allowed');
   });
 });
+
+describe('upsertLeague members collection', () => {
+  const errorForCollection = (membersFromCollection: string) => upsertLeague.body.validate({ ...league, membersFromCollection }).error?.message;
+
+  it('accepts a player list', () => {
+    expect(errorForCollection('s3ProDivisionPlayers')).toBeUndefined();
+  });
+
+  it('rejects the players collection of the API', () => {
+    expect(errorForCollection('players')).toContain('"membersFromCollection" with value "players" fails to match');
+  });
+});

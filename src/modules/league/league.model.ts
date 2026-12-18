@@ -217,6 +217,10 @@ const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
       type: [String],
       default: [],
     },
+    membersFromCollection: {
+      type: String,
+      trim: true,
+    },
     joinPolicy: {
       type: String,
       required: true,
