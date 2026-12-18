@@ -1,0 +1,38 @@
+// Maps old full-name card suffixes (kebab/snake) to shorthands
+const CARD_NAME_TO_SHORTHAND: Record<string, string> = {
+  "adrenaline-rush":"ADR","adrenaline_rush":"ADR","avalanche":"AVA",
+  "beast-master":"BEM","beast_master":"BEM","beast-sense":"BES","beast_sense":"BES",
+  "boots-of-swiftness":"BOS","boots_of_swiftness":"BOS",
+  "bounding-strides":"BST","bounding_strides":"BST","brilliance":"BRI",
+  "cash-cow":"CAC","cash_cow":"CAC","chill-step":"CHS","chill_step":"CHS",
+  "cold-snap":"COS","cold_snap":"COS","deepfrost":"DEF",
+  "delve-key":"DLV","delve_key":"DLV",
+  "dungeon-lackey":"DUL","dungeon_lackey":"DUL",
+  "dungeon-maps":"MAP","dungeon_maps":"MAP",
+  "dungeon-repairs":"DUR","dungeon_repairs":"DUR",
+  "eerie-silence":"EES","eerie_silence":"EES",
+  "ember-seeker":"EMS","ember_seeker":"EMS","evasion":"EVA",
+  "eyes-on-the-prize":"EOP","eyes_on_the_prize":"EOP",
+  "frost-focus":"FRF","frost_focus":"FRF",
+  "fuzzy-bunny-slippers":"FBS","fuzzy_bunny_slippers":"FBS",
+  "glorious-moment":"GLM","glorious_moment":"GLM",
+  "loot-and-scoot":"LAS","loot_and_scoot":"LAS",
+  "manipulation":"MNP","moment-of-clarity":"MOC","moment_of_clarity":"MOC",
+  "nimble-looting":"NIL","nimble_looting":"NIL",
+  "pay-to-win":"P2W","pay_to_win":"P2W",
+  "pirates-booty":"PIB","pirates_booty":"PIB",
+  "pork-chop-power":"PCP","pork_chop_power":"PCP","quickstep":"QUI",
+  "reckless-charge":"REC","reckless_charge":"REC",
+  "recon-key":"RCN","recon_key":"RCN",
+  "second-wind":"SEW","second_wind":"SEW",
+  "silent-runner":"SIR","silent_runner":"SIR",
+  "smash-and-grab":"SAG","smash_and_grab":"SAG","sneak":"SNE",
+  "speed-runner":"SPR","speed_runner":"SPR","sprint":"SPT","stability":"STA",
+  "stumble":"STU","suit-up":"SUU","suit_up":"SUU","swagger":"SWA",
+  "tactical-approach":"TAA","tactical_approach":"TAA",
+  "tread-lightly":"TRL","tread_lightly":"TRL",
+  "treasure-hunter":"TRH","treasure_hunter":"TRH",
+};
+
+// The shorthand of a card event suffix. Before Season 2 card events used full names (stumble, adrenaline-rush)
+export const cardShorthand = (card: string): string => CARD_NAME_TO_SHORTHAND[card] ?? card;

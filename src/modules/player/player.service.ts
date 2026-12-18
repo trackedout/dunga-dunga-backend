@@ -3,6 +3,7 @@ import Score from '../score/score.model';
 import Claim from '../claim/claim.model';
 import Player from '../event/player.model';
 import { slugFilterForRunType } from '../league/league.service';
+import { cardShorthand } from '../cardStats/card-names';
 
 const effectiveKiller = {
   $cond: {
@@ -70,6 +71,10 @@ export const listPlayers = async (since?: string, runType?: string, until?: stri
   }) };
 };
 
+const CARD_EVENT = /^card-(played|bought|available)-(.+)$/;
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const getPlayerData = async (name: string, since?: string, until?: string, runType?: string) => {
   const dateFilter: Record<string, Date> = {};
   if (since) dateFilter['$gte'] = new Date(since);
@@ -80,19 +85,20 @@ export const getPlayerData = async (name: string, since?: string, until?: string
     runTypeMatch['metadata.slug'] = await slugFilterForRunType(runType);
   }
 
+  const player = { $regex: `^${escapeRegex(name)}$`, $options: 'i' };
   const [scores, claims, nemesisResult] = await Promise.all([
-    Score.find({ player: { $regex: name, $options: 'i' } })
+    Score.find({ player })
       .sort({ key: 1 })
       .lean(),
     Claim.find({
-      player: { $regex: name, $options: 'i' },
+      player,
       ...(Object.keys(dateFilter).length ? { createdAt: dateFilter } : {}),
       ...runTypeMatch,
     }).lean(),
     Event.aggregate([
       { $match: {
         name: 'player-died',
-        player: { $regex: `^${name}$`, $options: 'i' },
+        player,
         $or: [
           { 'metadata.killer': { $exists: true, $nin: ['unknown', '', null] } },
           { 'metadata.death-message': { $exists: true, $nin: ['', null] } },
@@ -177,17 +183,18 @@ export const getPlayerData = async (name: string, since?: string, until?: string
 
   const cardStats = { played: {} as Record<string, number>, bought: {} as Record<string, number>, available: {} as Record<string, number> };
   for (const r of cardStatsResult) {
-    const name = r._id as string;
-    if (name.startsWith('card-played-')) cardStats.played[name.slice(12)] = (cardStats.played[name.slice(12)] ?? 0) + (r.count as number);
-    else if (name.startsWith('card-bought-')) cardStats.bought[name.slice(12)] = (cardStats.bought[name.slice(12)] ?? 0) + (r.count as number);
-    else if (name.startsWith('card-available-')) cardStats.available[name.slice(15)] = (cardStats.available[name.slice(15)] ?? 0) + (r.count as number);
+    const match = CARD_EVENT.exec(r._id as string);
+    if (!match) continue;
+    const [, kind, card] = match as unknown as [string, keyof typeof cardStats, string];
+    const shorthand = cardShorthand(card);
+    cardStats[kind][shorthand] = (cardStats[kind][shorthand] ?? 0) + (r.count as number);
   }
 
   const nemesis = nemesisResult[0] ? { killer: nemesisResult[0]._id as string, count: nemesisResult[0].count as number } : null;
 
   return {
     player: name,
-    scores: scores.map((s) => ({ key: s.key, value: s.value })),
+    scores: scores.map((s) => ({ key: s.key, value: s.value, slug: s.slug ?? null })),
     recentRuns: { total: completedClaims.length, wins, losses: completedClaims.length - wins, byDifficulty },
     nemesis,
     cardStats,
