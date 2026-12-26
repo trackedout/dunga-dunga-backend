@@ -268,6 +268,7 @@ export interface ILeague {
   // The collection of the database that lists more players an invite-only league admits, one document
   // per player (see league.membership.ts). Another process fills it, so `members` stays the authored list
   membersFromCollection?: string;
+  initRunWithScores?: Record<string, Record<string, number>>;
 
   items: Record<string, ILeagueItem>;
 

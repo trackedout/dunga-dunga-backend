@@ -95,3 +95,19 @@ describe('upsertLeague members collection', () => {
     expect(errorForCollection('players')).toContain('"membersFromCollection" with value "players" fails to match');
   });
 });
+
+describe('upsertLeague initRunWithScores', () => {
+  const errorForScores = (initRunWithScores: unknown) => upsertLeague.body.validate({ ...league, initRunWithScores }).error?.message;
+
+  it('accepts a named holder with dotted objectives', () => {
+    expect(errorForScores({ $dungeon: { 'do2.config.ec.level1Zones': 0 } })).toBeUndefined();
+  });
+
+  it('rejects a holder that is not a named one', () => {
+    expect(errorForScores({ VioletMaze: { 'do2.config.ec.level1Zones': 0 } })).toContain('is not allowed');
+  });
+
+  it('rejects a fractional value', () => {
+    expect(errorForScores({ $dungeon: { 'do2.config.ec.level1Zones': 0.5 } })).toContain('must be an integer');
+  });
+});

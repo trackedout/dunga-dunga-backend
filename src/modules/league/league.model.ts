@@ -226,6 +226,11 @@ const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
       type: String,
       trim: true,
     },
+    // Scores the dungeon server sets when a run starts: holder -> objective -> value. Mixed, since a Map refuses
+    // the keys $dungeon and do2.config.ec.level1Zones. The request validation fixes its shape
+    initRunWithScores: {
+      type: mongoose.Schema.Types.Mixed,
+    },
     joinPolicy: {
       type: String,
       required: true,

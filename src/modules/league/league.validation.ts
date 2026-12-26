@@ -63,6 +63,8 @@ export const upsertLeague = {
     members: Joi.array().items(Joi.string()),
     joinPolicy: Joi.string().valid('auto', 'open', 'invite-only', 'approval'),
     membersFromCollection: Joi.string().pattern(MEMBERS_COLLECTION_PATTERN),
+    // Named holders ($dungeon) to their scoreboard objectives and whole-number values
+    initRunWithScores: Joi.object().pattern(/^\$\w+$/, Joi.object().pattern(Joi.string(), Joi.number().integer())),
     // The slug of the world the league plays. Required once the cluster is migrated
     world: Joi.string(),
     // legacy field still stored on older league docs and echoed back by GET; replaced by server.dungeonType

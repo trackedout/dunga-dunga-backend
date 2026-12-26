@@ -452,6 +452,13 @@ components:
         group:
           type: string
           description: The heading the league is listed under with the others of its group (Season 3, Minigames)
+        initRunWithScores:
+          type: object
+          description: The scores the dungeon server sets when a run starts, a named holder such as $dungeon to its objectives and their values
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
         world:
           type: string
           description: The slug of the world the league plays
