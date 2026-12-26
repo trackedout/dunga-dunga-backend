@@ -146,6 +146,7 @@ export interface IPhaseConfig {
 
 export interface IPhaseAllocation {
   type: string; // "ember-potential" | "flat" | "none"
+  maxShards?: number; // the most shards a player holds after an allocation, DEFAULT_MAX_SHARDS_PER_PLAYER when unset
 }
 
 export interface IPhaseTransition {

@@ -88,6 +88,8 @@ const phaseConfigSchema = new mongoose.Schema(
 const phaseAllocationSchema = new mongoose.Schema(
   {
     type: { type: String, required: true, default: 'none' },
+    // The most shards a player holds after an allocation, set by the league spec
+    maxShards: { type: Number, min: 0 },
   },
   { _id: false }
 );

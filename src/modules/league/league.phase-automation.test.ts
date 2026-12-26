@@ -202,6 +202,17 @@ describeWithDatabase('phase transition', () => {
     expect([await shardsOf(slug, 'qtest_a'), await shardsOf(slug, 'qtest_b'), await shardsOf(slug, 'qtest_c')]).toEqual([22, 19, 22]);
   });
 
+  it('tops players up to the maxShards of the league allocation', async () => {
+    const slug = await createLeague(['allocate-shards'], {
+      phaseTransition: { autoTransition: true, allocation: { type: 'ember-potential', maxShards: 10 }, actions: ['allocate-shards'], excludedPlayers: [] },
+    });
+    await seedPlayers(slug);
+
+    await modules.automation.checkPhaseTransitions(fakeDeps({ createEvent: modules.eventService.createEvent }).deps, slug);
+
+    expect([await shardsOf(slug, 'qtest_a'), await shardsOf(slug, 'qtest_b'), await shardsOf(slug, 'qtest_c')]).toEqual([10, 10, 10]);
+  });
+
   it('gives shards once when the phase is processed again', async () => {
     const slug = await createLeague(['allocate-shards']);
     await seedPlayers(slug);

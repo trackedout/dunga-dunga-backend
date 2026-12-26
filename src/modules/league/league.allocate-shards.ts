@@ -12,7 +12,7 @@ import type { NewCreatedEvent } from '../event/event.interfaces';
 const MONGO_DUPLICATE_KEY = 11000;
 const EMBER_POTENTIAL = 'ember-potential';
 const MAX_ATTEMPTS_PER_PLAYER = 3;
-const MAX_SHARDS_PER_PLAYER = 22;
+const DEFAULT_MAX_SHARDS_PER_PLAYER = 22;
 const MIN_POTENTIAL_EMBER_VALUE_TO_COUNT = 50;
 
 // A dungeon server loads the player's scores when they join it and writes them all back when they
@@ -49,7 +49,9 @@ export const allocationKey = (leagueSlug: string, phase: number, player: string)
  * Formula:
  *   potentialEmberValue = totalEscapedEmbers + (totalEscapedEmbers / totalCompRuns) * remainingShards
  *   shardsToAllocatePreCap = 17 - (pev - min) / (max - min) * 10
- *   shardsToAllocate = min(22, remainingShards + shardsToAllocatePreCap) - remainingShards
+ *   shardsToAllocate = min(maxShards, remainingShards + shardsToAllocatePreCap) - remainingShards
+ *
+ * maxShards is the allocation's maxShards in the league spec, 22 when it sets none.
  *
  * Players with zero competitive runs get zero shards.
  *
@@ -109,6 +111,7 @@ async function planAllocations(leagueSlug: string, phaseNumber: number): Promise
     throw new Error(`League "${leagueSlug}" has allocation type "${allocationType}", only "${EMBER_POTENTIAL}" and "none" are supported`);
   }
 
+  const maxShards = league.phaseTransition?.allocation?.maxShards ?? DEFAULT_MAX_SHARDS_PER_PLAYER;
   const excludedPlayers = new Set(league.phaseTransition?.excludedPlayers || []);
 
   // items is a Mongoose Map at runtime but typed as Record
@@ -160,7 +163,7 @@ async function planAllocations(leagueSlug: string, phaseNumber: number): Promise
     .filter((p) => p.totalCompRuns > 0)
     .map((p) => {
       const shardsToAllocatePreCap = 17 - ((p.potentialEmberValue - minPEV) / range) * 10;
-      const shards = Math.round(Math.min(MAX_SHARDS_PER_PLAYER, p.remainingShards + shardsToAllocatePreCap) - p.remainingShards);
+      const shards = Math.round(Math.min(maxShards, p.remainingShards + shardsToAllocatePreCap) - p.remainingShards);
       return {
         player: p.player,
         scoreboard: shardItem.scoreboard as string,
