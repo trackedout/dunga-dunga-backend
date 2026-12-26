@@ -2,7 +2,8 @@ import Event from '../event/event.model';
 import Score from '../score/score.model';
 import Claim from '../claim/claim.model';
 import Player from '../event/player.model';
-import { slugFilterForRunType } from '../league/league.service';
+import { getLeagueBySlug, slugFilterForRunType } from '../league/league.service';
+import { isInviteOnly, listLeagueMembers } from '../league/league.membership';
 import { cardShorthand } from '../cardStats/card-names';
 
 const effectiveKiller = {
@@ -29,8 +30,19 @@ const effectiveKiller = {
   },
 };
 
+// Minecraft player names are case-insensitive
+const CASE_INSENSITIVE = { locale: 'en', strength: 2 };
+
+// The members of the league a run type names when that league is invite-only, otherwise undefined
+const invitedPlayersOf = async (runType?: string): Promise<string[] | undefined> => {
+  const league = runType ? await getLeagueBySlug(runType) : null;
+  return league && isInviteOnly(league) ? listLeagueMembers(league) : undefined;
+};
+
 export const listPlayers = async (since?: string, runType?: string, until?: string) => {
   const query: Record<string, unknown> = { isAllowedToPlayDO2: true };
+  const invitedPlayers = await invitedPlayersOf(runType);
+  if (invitedPlayers) query['playerName'] = { $in: invitedPlayers };
   if (since) query['lastQueuedAt'] = { ...(query['lastQueuedAt'] as object ?? {}), $gte: new Date(since) };
   if (until) query['lastQueuedAt'] = { ...(query['lastQueuedAt'] as object ?? {}), $lt: new Date(until) };
 
@@ -44,7 +56,7 @@ export const listPlayers = async (since?: string, runType?: string, until?: stri
   }
 
   const [players, claimStats] = await Promise.all([
-    Player.find(query).sort({ lastQueuedAt: -1 }).select('playerName state lastSeen lastQueuedAt').lean(),
+    Player.find(query).collation(CASE_INSENSITIVE).sort({ lastQueuedAt: -1 }).select('playerName state lastSeen lastQueuedAt').lean(),
     Claim.aggregate([
       { $match: claimMatch },
       { $group: {
@@ -57,7 +69,7 @@ export const listPlayers = async (since?: string, runType?: string, until?: stri
 
   const statsMap = new Map(claimStats.map((s) => [s._id as string, { runs: s.runs as number, wins: s.wins as number }]));
 
-  return { results: players.map((p) => {
+  const listed = players.map((p) => {
     const s = statsMap.get(p.playerName.toLowerCase()) ?? { runs: 0, wins: 0 };
     return {
       name: p.playerName,
@@ -68,7 +80,11 @@ export const listPlayers = async (since?: string, runType?: string, until?: stri
       wins: s.wins,
       losses: s.runs - s.wins,
     };
-  }) };
+  });
+
+  // A run type lists the players who played it, except an invite-only league, which lists its members
+  const listsOnlyPlayersWithRuns = Boolean(runType) && !invitedPlayers;
+  return { results: listsOnlyPlayersWithRuns ? listed.filter((player) => player.runs > 0) : listed };
 };
 
 const CARD_EVENT = /^card-(played|bought|available)-(.+)$/;
