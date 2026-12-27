@@ -8,6 +8,7 @@ import httpStatus from 'http-status';
 import config from './config/config';
 import { morgan, withContext } from './modules/logger';
 import { authLimiter } from './modules/utils';
+import { sanitizeBody } from './modules/utils/sanitizeBody';
 import { ApiError, errorConverter, errorHandler } from './modules/errors';
 import routes from './routes/v1';
 
@@ -60,7 +61,7 @@ app.use((req, _res, next) => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 // express-mongo-sanitize is incompatible with Express 5 (direct req.query assignment)
 app.use((req, _res, next) => {
-  if (req.body) req.body = ExpressMongoSanitize.sanitize(req.body);
+  if (req.body) req.body = sanitizeBody(req.body);
   if (req.params) req.params = ExpressMongoSanitize.sanitize(req.params);
   Object.assign(req.query, ExpressMongoSanitize.sanitize({ ...req.query }));
   next();

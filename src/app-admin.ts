@@ -9,6 +9,7 @@ import config from './config/config';
 import { morgan } from './modules/logger';
 import { ApiError, errorConverter, errorHandler } from './modules/errors';
 import { validate } from './modules/validate';
+import { sanitizeBody } from './modules/utils/sanitizeBody';
 import { leagueController, leagueValidation } from './modules/league';
 import { requireIdentity, requireAdmin } from './modules/auth/adminAuth.middleware';
 
@@ -52,7 +53,7 @@ app.use((req, _res, next) => {
 
 // MongoDB operator injection sanitization
 app.use((req, _res, next) => {
-  if (req.body) req.body = ExpressMongoSanitize.sanitize(req.body);
+  if (req.body) req.body = sanitizeBody(req.body);
   if (req.params) req.params = ExpressMongoSanitize.sanitize(req.params);
   Object.assign(req.query, ExpressMongoSanitize.sanitize({ ...req.query }));
   next();
