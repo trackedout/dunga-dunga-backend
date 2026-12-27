@@ -459,6 +459,11 @@ components:
             type: object
             additionalProperties:
               type: integer
+        initRunWithCommands:
+          type: array
+          description: The commands the dungeon server runs as the console when a run starts, after initRunWithScores, one per entry without the leading slash
+          items:
+            type: string
         world:
           type: string
           description: The slug of the world the league plays

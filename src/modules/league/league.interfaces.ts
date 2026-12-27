@@ -270,6 +270,7 @@ export interface ILeague {
   // per player (see league.membership.ts). Another process fills it, so `members` stays the authored list
   membersFromCollection?: string;
   initRunWithScores?: Record<string, Record<string, number>>;
+  initRunWithCommands?: string[];
 
   items: Record<string, ILeagueItem>;
 

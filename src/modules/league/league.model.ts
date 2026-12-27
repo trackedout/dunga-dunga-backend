@@ -233,6 +233,11 @@ const leagueSchema = new mongoose.Schema<ILeagueDoc, ILeagueModel>(
     initRunWithScores: {
       type: mongoose.Schema.Types.Mixed,
     },
+    // Commands the dungeon server runs as the console when a run starts, after initRunWithScores
+    initRunWithCommands: {
+      type: [String],
+      default: undefined,
+    },
     joinPolicy: {
       type: String,
       required: true,

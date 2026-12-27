@@ -2,6 +2,9 @@ import Joi from 'joi';
 import { MAX_WARM_POOL_COUNT } from '../warmPool/warm-pool.limits';
 import { MEMBERS_COLLECTION_PATTERN } from './league.membership';
 
+// A single line that does not start with / or whitespace
+const INIT_RUN_COMMAND_PATTERN = /^[^/\s][^\n\r]*$/;
+
 export const getLeagueBySlug = {
   params: Joi.object().keys({
     slug: Joi.string().required(),
@@ -65,6 +68,8 @@ export const upsertLeague = {
     membersFromCollection: Joi.string().pattern(MEMBERS_COLLECTION_PATTERN),
     // Named holders ($dungeon) to their scoreboard objectives and whole-number values
     initRunWithScores: Joi.object().pattern(/^\$\w+$/, Joi.object().pattern(Joi.string(), Joi.number().integer())),
+    // One console command per entry, without the leading slash
+    initRunWithCommands: Joi.array().items(Joi.string().pattern(INIT_RUN_COMMAND_PATTERN)),
     // The slug of the world the league plays. Required once the cluster is migrated
     world: Joi.string(),
     // legacy field still stored on older league docs and echoed back by GET; replaced by server.dungeonType

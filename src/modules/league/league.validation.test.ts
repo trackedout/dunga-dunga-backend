@@ -111,3 +111,23 @@ describe('upsertLeague initRunWithScores', () => {
     expect(errorForScores({ $dungeon: { 'do2.config.ec.level1Zones': 0.5 } })).toContain('must be an integer');
   });
 });
+
+describe('upsertLeague initRunWithCommands', () => {
+  const errorForCommands = (initRunWithCommands: unknown) => upsertLeague.body.validate({ ...league, initRunWithCommands }).error?.message;
+
+  it('accepts console commands', () => {
+    expect(errorForCommands(['function do2:entity_controller/config_interface/swap_to/l1', 'time set 6000'])).toBeUndefined();
+  });
+
+  it('rejects a command with a leading slash', () => {
+    expect(errorForCommands(['/time set 6000'])).toContain('fails to match');
+  });
+
+  it('rejects a command over two lines', () => {
+    expect(errorForCommands(['time set 6000\nop VioletMaze'])).toContain('fails to match');
+  });
+
+  it('rejects an empty command', () => {
+    expect(errorForCommands([''])).toContain('is not allowed to be empty');
+  });
+});
