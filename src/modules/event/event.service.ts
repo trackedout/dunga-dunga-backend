@@ -1029,15 +1029,8 @@ async function movePlayerToServerIfNeeded(eventBody: NewCreatedEvent) {
     if (player) {
       await tryMovePlayerToDungeon(player, 4);
 
-      // Retry up to 2 more times at 10s intervals in case of outdated_client disconnect
-      const maxRetries = 2;
-      for (let i = 0; i < maxRetries; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 10000));
-        const freshPlayer = await Players.findOne({ playerName, state: QueueStates.IN_TRANSIT_TO_DUNGEON }).exec();
-        if (!freshPlayer) break; // Player connected successfully or state changed
-        logger.warn(`Skip-door retry ${i + 1}/${maxRetries} for ${playerName} (still in transit)`);
-        await tryMovePlayerToDungeon(freshPlayer, 4);
-      }
+      // The dungeon waits for this request, and its HTTP client gives up after 10s, so the retries run after the response
+      retrySkipDoorMoves(playerName).catch((e) => logger.error(`Skip-door retries for ${playerName} failed: ${e}`));
     }
   } else {
     const message = '<aqua>Your dungeon is ready! Pass through the door to get sent to your instance';
@@ -1045,6 +1038,18 @@ async function movePlayerToServerIfNeeded(eventBody: NewCreatedEvent) {
 
     await sendTitle(playerName, 'Your dungeon is ready!', 'Good luck');
     await playSound(playerName, 'do2:events.dungeon_is_ready');
+  }
+}
+
+// Retry up to 2 more times at 10s intervals in case of outdated_client disconnect
+async function retrySkipDoorMoves(playerName: string) {
+  const maxRetries = 2;
+  for (let i = 0; i < maxRetries; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+    const freshPlayer = await Players.findOne({ playerName, state: QueueStates.IN_TRANSIT_TO_DUNGEON }).exec();
+    if (!freshPlayer) break; // Player connected successfully or state changed
+    logger.warn(`Skip-door retry ${i + 1}/${maxRetries} for ${playerName} (still in transit)`);
+    await tryMovePlayerToDungeon(freshPlayer, 4);
   }
 }
 
