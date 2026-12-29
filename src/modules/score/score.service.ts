@@ -9,6 +9,7 @@ import { eventService } from '../../modules/event';
 import { PlayerEvents } from '../event/event.interfaces';
 import { getMetadata } from '../utils'
 import { logger } from '../logger';
+import { dropScoresOfResetRuns } from '../league/league.run-scores';
 
 export const createScore = async (scoreBody: NewCreatedScore): Promise<IScoreDoc> => {
   const player = await Player.findOne({ playerName: scoreBody.player }).exec();
@@ -18,7 +19,8 @@ export const createScore = async (scoreBody: NewCreatedScore): Promise<IScoreDoc
   return Score.create(scoreBody);
 };
 
-export const createScores = async (scores: NewCreatedScore[]): Promise<IScoreDoc[]> => {
+export const createScores = async (uploadedScores: NewCreatedScore[]): Promise<IScoreDoc[]> => {
+  const scores = await dropScoresOfResetRuns(uploadedScores);
   if (scores.length === 0) {
     return [];
   }

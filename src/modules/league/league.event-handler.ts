@@ -1,9 +1,10 @@
 import { getLeagueByRunType } from './league.service';
-import { IEventAction, ILeagueDoc } from './league.interfaces';
+import { IEventAction, IEventHandler, ILeagueDoc } from './league.interfaces';
 import Score from '../score/score.model';
 import Card from '../card/card.model';
 import Config from '../config/config.model';
 import logger from '../logger/logger';
+import { markRunScoresReset } from './league.run-scores';
 
 export async function executeLeagueEventHandlers(
   eventName: string,
@@ -18,12 +19,24 @@ export async function executeLeagueEventHandlers(
 
   const matchingHandlers = league.eventHandlers.filter((h) => h.trigger.event === eventName);
 
+  // Mark the run before resetting, so an upload of the run that lands mid-reset is dropped too
+  const runId = metadata.get('run-id');
+  if (runId && matchingHandlers.some(resetsScores)) {
+    await markRunScoresReset(runId);
+  }
+
   for (const handler of matchingHandlers) {
     logger.info(`[event-handler] Executing handler '${handler.id}' for player ${playerName}`);
     for (const action of handler.actions) {
       await executeAction(action, playerName, league);
     }
   }
+}
+
+const SCORE_RESET_ACTIONS = ['reset-scoreboard', 'reset-scoreboards'];
+
+function resetsScores(handler: IEventHandler): boolean {
+  return handler.actions.some((action) => SCORE_RESET_ACTIONS.includes(action.type));
 }
 
 async function executeAction(action: IEventAction, playerName: string, league: ILeagueDoc): Promise<void> {
