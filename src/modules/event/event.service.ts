@@ -498,7 +498,8 @@ export async function resetHardcoreDeck(eventBody: ClaimRelatedEvent & EventWith
 
   const runIdentifier = metadata.get('slug');
   const league = await getLeagueBySlug(runIdentifier ?? '');
-  if (league?.slug !== 'do2-s2-hardcore') {
+  const { leagues } = await getServerSettings();
+  if (!league || league.slug !== leagues.hardcore) {
     const msg = `${prefix} but this is not a hardcore run, skipping deck deletion`;
     logger.info(`${logPrefix} ${msg}`);
     return;
